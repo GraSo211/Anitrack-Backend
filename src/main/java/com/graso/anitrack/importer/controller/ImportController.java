@@ -59,7 +59,8 @@ public class ImportController {
                 jobId,
                 token,
                 body == null || body.overwriteMalIds() == null ? List.of() : body.overwriteMalIds(),
-                body == null || body.excludedMalIds() == null ? List.of() : body.excludedMalIds());
+                body == null || body.excludedMalIds() == null ? List.of() : body.excludedMalIds(),
+                body == null || body.decisions() == null ? List.of() : body.decisions());
         return ResponseEntity.accepted().body(ImportJobResponse.from(importService.get(jobId)));
     }
 

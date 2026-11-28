@@ -9,6 +9,7 @@ import com.graso.anitrack.importer.client.dto.ResponseAnimeDetailsRequest;
 import com.graso.anitrack.importer.client.dto.ResponseAnimeSearchRequest;
 import com.graso.anitrack.importer.model.ImportJob;
 import com.graso.anitrack.importer.model.ImportPhase;
+import com.graso.anitrack.importer.model.RowDecision;
 import com.graso.anitrack.importer.model.RowStatus;
 import com.graso.anitrack.importer.model.SeasonAction;
 import com.graso.anitrack.importer.store.ImportJobStore;
@@ -55,6 +56,28 @@ class ImportServiceTest {
                         28,
                         "tv",
                         "2023-09-29"))),
+                null);
+    }
+
+    private static ResponseAnimeSearchRequest ambiguousSearchResponse() {
+        return new ResponseAnimeSearchRequest(
+                List.of(
+                        new ResponseAnimeSearchRequest.Data(new ResponseAnimeSearchRequest.Node(
+                                52991,
+                                "Sousou no Frieren",
+                                null,
+                                new ResponseAnimeSearchRequest.Node.AlternativeTitles(null, null, null),
+                                28,
+                                "tv",
+                                "2023-09-29")),
+                        new ResponseAnimeSearchRequest.Data(new ResponseAnimeSearchRequest.Node(
+                                60000,
+                                "Frieren: Beyond Journey's End",
+                                null,
+                                new ResponseAnimeSearchRequest.Node.AlternativeTitles(null, null, null),
+                                12,
+                                "tv",
+                                "2024-01-05"))),
                 null);
     }
 
@@ -214,6 +237,28 @@ class ImportServiceTest {
 
         service.start(jobId, "tok", List.of(), List.of());
 
+        verify(client).patchListStatus("tok", 52991, "completed", null, 28);
+    }
+
+    @Test
+    void startAppliesPendingDecisionsBeforeSyncing() {
+        when(client.getAnimeList("tok", null)).thenReturn(new AnimeList(List.of()));
+        when(client.searchAnime("tok", "Frieren")).thenReturn(ambiguousSearchResponse());
+        when(client.getAnimeDetails("tok", 52991)).thenReturn(details());
+
+        String jobId = service.createJob(csv("nombre\nFrieren\n"), "tok");
+        ImportJob job = service.get(jobId);
+        assertThat(job.previewRows()).singleElement()
+                .satisfies(row -> assertThat(row.status()).isEqualTo(RowStatus.AMBIGUOUS));
+
+        service.start(jobId, "tok", List.of(), List.of(), List.of(new RowDecision(2, 52991)));
+
+        assertThat(job.getPhase()).isEqualTo(ImportPhase.DONE);
+        assertThat(job.previewRows()).singleElement().satisfies(row -> {
+            assertThat(row.status()).isEqualTo(RowStatus.SYNCED);
+            assertThat(row.seasons()).singleElement()
+                    .satisfies(season -> assertThat(season.malId()).isEqualTo(52991));
+        });
         verify(client).patchListStatus("tok", 52991, "completed", null, 28);
     }
 

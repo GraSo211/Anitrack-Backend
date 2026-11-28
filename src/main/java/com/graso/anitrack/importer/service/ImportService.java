@@ -108,6 +108,15 @@ public class ImportService {
     }
 
     public void start(String jobId, String token, List<Integer> overwriteMalIds, List<Integer> excludedMalIds) {
+        start(jobId, token, overwriteMalIds, excludedMalIds, List.of());
+    }
+
+    public void start(
+            String jobId,
+            String token,
+            List<Integer> overwriteMalIds,
+            List<Integer> excludedMalIds,
+            List<RowDecision> decisions) {
         ImportJob job = require(jobId);
         job.setToken(token);
         if (job.getPhase() == ImportPhase.SYNCING) {
@@ -117,7 +126,18 @@ public class ImportService {
         job.setExcludedMalIds(excludedMalIds);
         job.resetThrottles();
         job.setPhase(ImportPhase.SYNCING);
-        importExecutor.execute(() -> sync(job, rowsWithStatus(job, RowStatus.READY)));
+        importExecutor.execute(() -> {
+            try {
+                applyDecisions(job, decisions);
+                sync(job, rowsWithStatus(job, RowStatus.READY));
+            } catch (TokenExpiredException e) {
+                failExpired(job);
+            } catch (MalThrottledException e) {
+                fail(job, "MAL limitó las solicitudes", e);
+            } catch (RuntimeException e) {
+                fail(job, "Error inesperado al resolver la fila", e);
+            }
+        });
     }
 
     public void resolve(String jobId, String token, List<RowDecision> decisions) {
@@ -341,20 +361,31 @@ public class ImportService {
         }
     }
 
+    private void applyDecisions(ImportJob job, List<RowDecision> decisions) {
+        applyDecisions(job, decisions, null);
+    }
+
+    private void applyDecisions(
+            ImportJob job,
+            List<RowDecision> decisions,
+            List<ImportJob.RowState> resolved) {
+        for (RowDecision decision : decisions) {
+            ImportJob.RowState row = job.rowByNumber(decision.rowNumber());
+            if (row == null) {
+                log.warn("Import job {}: no existe la fila {}", job.getJobId(), decision.rowNumber());
+                continue;
+            }
+            reResolveRow(job, row, decision.malId());
+            if (resolved != null && row.status == RowStatus.READY) {
+                resolved.add(row);
+            }
+        }
+    }
+
     private void reResolve(ImportJob job, List<RowDecision> decisions, boolean syncAfter) {
         try {
             List<ImportJob.RowState> toSync = new ArrayList<>();
-            for (RowDecision decision : decisions) {
-                ImportJob.RowState row = job.rowByNumber(decision.rowNumber());
-                if (row == null) {
-                    log.warn("Import job {}: no existe la fila {}", job.getJobId(), decision.rowNumber());
-                    continue;
-                }
-                reResolveRow(job, row, decision.malId());
-                if (syncAfter && row.status == RowStatus.READY) {
-                    toSync.add(row);
-                }
-            }
+            applyDecisions(job, decisions, toSync);
             if (!toSync.isEmpty()) {
                 sync(job, toSync);
                 return;
