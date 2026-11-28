@@ -222,10 +222,10 @@ public class ImportService {
                 base = detail(job, match.malId());
             }
 
-            List<ImportSeason> chain = source.scores().isEmpty()
-                    ? List.of(new ImportSeason(base.id(), base.title(), base.numEpisodes(), base.startDate(), base.image(), 1))
-                    : chainResolver.resolve(base, id -> detail(job, id), source.scores().size());
-            ScoreMapper.Result mapped = scoreMapper.map(source.scores(), chain, existing, base.id());
+            // sin notas: solo la primera temporada de la franquicia (el root), sin recorrer secuelas
+            List<ImportSeason> chain = chainResolver.resolve(
+                    base, id -> detail(job, id), source.scores().isEmpty() ? 1 : source.scores().size());
+            ScoreMapper.Result mapped = scoreMapper.map(source.scores(), chain, existing, chain.getFirst().malId());
             row.status = RowStatus.READY;
             row.candidates = candidates;
             row.message = joinMessages(note, mapped.warning());
@@ -373,10 +373,9 @@ public class ImportService {
     private void reResolveRow(ImportJob job, ImportJob.RowState row, int malId) {
         try {
             ImportAnimeDetail base = detail(job, malId);
-            List<ImportSeason> chain = row.source.scores().isEmpty()
-                    ? List.of(new ImportSeason(base.id(), base.title(), base.numEpisodes(), base.startDate(), base.image(), 1))
-                    : chainResolver.resolve(base, id -> detail(job, id), row.source.scores().size());
-            ScoreMapper.Result mapped = scoreMapper.map(row.source.scores(), chain, job.existing(), base.id());
+            List<ImportSeason> chain = chainResolver.resolve(
+                    base, id -> detail(job, id), row.source.scores().isEmpty() ? 1 : row.source.scores().size());
+            ScoreMapper.Result mapped = scoreMapper.map(row.source.scores(), chain, job.existing(), chain.getFirst().malId());
             row.status = RowStatus.READY;
             row.candidates = List.of(mapper.toCandidate(base));
             row.message = mapped.warning();

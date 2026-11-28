@@ -175,6 +175,49 @@ class ImportServiceTest {
     }
 
     @Test
+    void rowWithoutScoreMarksTheFirstSeasonEvenIfTheTitleIsALaterOne() {
+        when(client.getAnimeList("tok", null)).thenReturn(new AnimeList(List.of()));
+        when(client.searchAnime("tok", "Frieren 2nd Season")).thenReturn(new ResponseAnimeSearchRequest(
+                List.of(new ResponseAnimeSearchRequest.Data(new ResponseAnimeSearchRequest.Node(
+                        60000,
+                        "Sousou no Frieren 2nd Season",
+                        null,
+                        new ResponseAnimeSearchRequest.Node.AlternativeTitles(null, null, null),
+                        12,
+                        "tv",
+                        "2024-01-05"))),
+                null));
+        when(client.getAnimeDetails("tok", 60000)).thenReturn(new ResponseAnimeDetailsRequest(
+                60000,
+                "Sousou no Frieren 2nd Season",
+                null,
+                12,
+                "tv",
+                "2024-01-05",
+                null,
+                List.of(new ResponseAnimeDetailsRequest.Related(
+                        new ResponseAnimeDetailsRequest.Related.Node(52991, "Sousou no Frieren", null),
+                        "prequel"))));
+        when(client.getAnimeDetails("tok", 52991)).thenReturn(details());
+
+        String jobId = service.createJob(csv("nombre\nFrieren 2nd Season\n"), "tok");
+        ImportJob job = service.get(jobId);
+
+        assertThat(job.previewRows()).singleElement().satisfies(row -> {
+            assertThat(row.status()).isEqualTo(RowStatus.READY);
+            assertThat(row.seasons()).singleElement().satisfies(season -> {
+                assertThat(season.malId()).isEqualTo(52991);
+                assertThat(season.score()).isZero();
+                assertThat(season.order()).isEqualTo(1);
+            });
+        });
+
+        service.start(jobId, "tok", List.of(), List.of());
+
+        verify(client).patchListStatus("tok", 52991, "completed", null, 28);
+    }
+
+    @Test
     void expiredTokenFailsTheJobWithTheExactMessage() {
         when(client.getAnimeList("expired", null)).thenThrow(
                 WebClientResponseException.create(401, "Unauthorized", HttpHeaders.EMPTY, new byte[0], null));
