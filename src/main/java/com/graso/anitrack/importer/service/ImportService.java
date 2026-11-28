@@ -452,7 +452,7 @@ public class ImportService {
     }
 
     /**
-     * Toda llamada a MAL: 1 req/s global, backoff en 403/504 (throttle de MAL) y un solo
+     * Toda llamada a MAL: 1 req/s global, backoff en 403/504/307/308 (throttle de MAL) y un solo
      * reintento para errores transitorios. 401 corta el job entero.
      */
     private <T> T call(ImportJob job, String what, Supplier<T> action) {
@@ -469,7 +469,9 @@ public class ImportService {
                 if (code == 401) {
                     throw new TokenExpiredException();
                 }
-                if (code == 403 || code == 504) {
+                if (code == 403 || code == 504 || code == 307 || code == 308 || code == 429) {
+                    log.warn("Import job {}: {} respondió {} (location {})",
+                            job.getJobId(), what, code, locationOf(e));
                     if (job.incrementThrottles() > 3) {
                         throw new MalThrottledException();
                     }
@@ -523,11 +525,20 @@ public class ImportService {
         return second == null ? first : first + ". " + second;
     }
 
+    private static String locationOf(WebClientResponseException e) {
+        if (e.getHeaders().getLocation() == null) {
+            return "-";
+        }
+        return e.getHeaders().getLocation().toString();
+    }
+
     private static String messageOf(Throwable e) {
         if (e instanceof WebClientResponseException web) {
             return switch (web.getStatusCode().value()) {
                 case 401 -> "MAL rechazó el token (401): volvé a iniciar sesión";
                 case 403 -> "MAL bloqueó la solicitud por rate limit o permisos (403)";
+                case 307, 308 -> "MAL redirigió la solicitud (" + web.getStatusCode().value()
+                        + "), posible bloqueo anti-abuso";
                 case 404 -> "MAL no encontró ese anime (404)";
                 case 504 -> "MAL no respondió a tiempo (504)";
                 default -> "MAL respondió " + web.getStatusCode().value();

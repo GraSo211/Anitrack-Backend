@@ -6,7 +6,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Serializa las llamadas a MAL de todas las importaciones: al menos 1s entre requests.
- * MAL no publica headers de rate limit y castiga con 403/504 genéricos, así que el
+ * MAL no publica headers de rate limit y castiga con 403/504/307 genéricos, así que el
  * throttle bloquea globalmente unos minutos.
  */
 @Component
@@ -14,7 +14,7 @@ public class MalRateLimiter {
 
     private static final Logger log = LoggerFactory.getLogger(MalRateLimiter.class);
     private static final long MIN_INTERVAL_MS = 1000;
-    private static final long THROTTLE_MS = 3 * 60 * 1000;
+    private static final long THROTTLE_MS = 5 * 60 * 1000;
 
     private final long minIntervalMs;
     private final long throttleMs;

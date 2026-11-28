@@ -3,11 +3,13 @@ package com.graso.anitrack.config;
 import io.netty.channel.ChannelOption;
 import io.netty.handler.timeout.ReadTimeoutHandler;
 import io.netty.handler.timeout.WriteTimeoutHandler;
+import reactor.core.publisher.Mono;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.netty.http.client.HttpClient;
 import reactor.netty.resources.ConnectionProvider;
@@ -47,7 +49,20 @@ public class WebClientConfiguration {
         return WebClient.builder()
                 .baseUrl("https://api.myanimelist.net/")
                 .clientConnector(new ReactorClientHttpConnector(createHttpClient()))
+                .filter(failOnRedirect())
                 .codecs(codecs -> codecs.defaultCodecs().maxInMemorySize(4 * 1024 * 1024))
                 .build();
+    }
+
+    /**
+     * MAL responde 307 cuando su capa anti-abuso redirige; sin esto el body vacío se
+     * confunde con una respuesta válida. Convertirlo en excepción permite tratarlo
+     * como throttle y reintentar.
+     */
+    private ExchangeFilterFunction failOnRedirect() {
+        return (request, next) -> next.exchange(request)
+                .flatMap(response -> response.statusCode().is3xxRedirection()
+                        ? response.createException().flatMap(Mono::error)
+                        : Mono.just(response));
     }
 }

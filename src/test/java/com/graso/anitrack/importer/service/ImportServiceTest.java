@@ -134,6 +134,23 @@ class ImportServiceTest {
     }
 
     @Test
+    void redirectFromMalIsTreatedAsThrottleAndRetried() {
+        when(client.getAnimeList("tok", null)).thenReturn(new AnimeList(List.of()));
+        when(client.searchAnime("tok", "Sousou no Frieren")).thenReturn(searchResponse());
+        when(client.getAnimeDetails("tok", 52991))
+                .thenThrow(WebClientResponseException.create(
+                        307, "Temporary Redirect", HttpHeaders.EMPTY, new byte[0], null))
+                .thenReturn(details());
+
+        String jobId = service.createJob(csv("nombre;calificacion\nSousou no Frieren;9\n"), "tok");
+        ImportJob job = service.get(jobId);
+
+        assertThat(job.getPhase()).isEqualTo(ImportPhase.PREVIEW_READY);
+        assertThat(job.previewRows()).singleElement()
+                .satisfies(row -> assertThat(row.status()).isEqualTo(RowStatus.READY));
+    }
+
+    @Test
     void expiredTokenFailsTheJobWithTheExactMessage() {
         when(client.getAnimeList("expired", null)).thenThrow(
                 WebClientResponseException.create(401, "Unauthorized", HttpHeaders.EMPTY, new byte[0], null));
