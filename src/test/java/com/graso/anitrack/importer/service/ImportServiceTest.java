@@ -22,6 +22,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -151,6 +154,27 @@ class ImportServiceTest {
     }
 
     @Test
+    void sustainedThrottleStopsTheJobAndLeavesRowsRetryable() {
+        when(client.getAnimeList("tok", null)).thenReturn(new AnimeList(List.of()));
+        when(client.searchAnime("tok", "Sousou no Frieren")).thenReturn(searchResponse());
+        when(client.getAnimeDetails("tok", 52991)).thenReturn(details());
+        when(client.patchListStatus(anyString(), anyInt(), anyString(), any(), any()))
+                .thenThrow(WebClientResponseException.create(
+                        307, "Temporary Redirect", HttpHeaders.EMPTY, new byte[0], null));
+
+        String jobId = service.createJob(
+                csv("nombre;calificacion\nSousou no Frieren;9\nSousou no Frieren;8\n"), "tok");
+        ImportJob job = service.get(jobId);
+
+        service.start(jobId, "tok", List.of(), List.of());
+
+        assertThat(job.getPhase()).isEqualTo(ImportPhase.FAILED);
+        assertThat(job.getError()).contains("MAL limitó las solicitudes");
+        assertThat(job.previewRows()).allSatisfy(row ->
+                assertThat(row.status()).isEqualTo(RowStatus.READY));
+    }
+
+    @Test
     void expiredTokenFailsTheJobWithTheExactMessage() {
         when(client.getAnimeList("expired", null)).thenThrow(
                 WebClientResponseException.create(401, "Unauthorized", HttpHeaders.EMPTY, new byte[0], null));
@@ -160,7 +184,7 @@ class ImportServiceTest {
 
         assertThat(job.getPhase()).isEqualTo(ImportPhase.FAILED);
         assertThat(job.getError()).isEqualTo(
-                "Tu sesión de MAL expiró durante la importación. Volvé a iniciar sesión y usá «Reintentar fallidos».");
+                "Tu sesión de MAL expiró durante la importación. Volvé a iniciar sesión y usá «Reintentar».");
     }
 
     @Test

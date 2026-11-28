@@ -48,10 +48,12 @@ import java.util.function.Supplier;
 public class ImportService {
 
     static final String TOKEN_EXPIRED =
-            "Tu sesión de MAL expiró durante la importación. Volvé a iniciar sesión y usá «Reintentar fallidos».";
+            "Tu sesión de MAL expiró durante la importación. Volvé a iniciar sesión y usá «Reintentar».";
 
     private static final Logger log = LoggerFactory.getLogger(ImportService.class);
     private static final String MAL_STATUS_COMPLETED = "completed";
+    // MAL corta a los ~300 requests: hasta 6 pausas de 5 min antes de abortar y dejar reintentar.
+    private static final int MAX_CONSECUTIVE_THROTTLES = 6;
 
     private final MyAnimeListAnimeListClient client;
     private final MyAnimeListImportMapper mapper;
@@ -113,6 +115,7 @@ public class ImportService {
         }
         job.setOverwriteMalIds(overwriteMalIds);
         job.setExcludedMalIds(excludedMalIds);
+        job.resetThrottles();
         job.setPhase(ImportPhase.SYNCING);
         importExecutor.execute(() -> sync(job, rowsWithStatus(job, RowStatus.READY)));
     }
@@ -126,6 +129,7 @@ public class ImportService {
         ImportPhase phase = job.getPhase();
         boolean syncAfter = phase == ImportPhase.PREVIEW_READY || phase == ImportPhase.DONE;
         if (syncAfter) {
+            job.resetThrottles();
             job.setPhase(ImportPhase.SYNCING);
         }
         importExecutor.execute(() -> reResolve(job, decisions, syncAfter));
@@ -137,6 +141,7 @@ public class ImportService {
         if (job.getPhase() == ImportPhase.SYNCING) {
             throw new IllegalStateException("La importación ya está en curso");
         }
+        job.resetThrottles();
         job.setPhase(ImportPhase.SYNCING);
         importExecutor.execute(() -> retryFailed(job));
     }
@@ -304,6 +309,9 @@ public class ImportService {
         } catch (TokenExpiredException e) {
             season.error = TOKEN_EXPIRED;
             throw e;
+        } catch (MalThrottledException e) {
+            season.error = messageOf(e);
+            throw e;
         } catch (RuntimeException e) {
             season.error = messageOf(e);
             log.warn("Import job {} row {} anime {} falló: {}",
@@ -456,7 +464,6 @@ public class ImportService {
      * reintento para errores transitorios. 401 corta el job entero.
      */
     private <T> T call(ImportJob job, String what, Supplier<T> action) {
-        int throttles = 0;
         int transientRetries = 0;
         while (true) {
             rateLimiter.acquire();
@@ -472,13 +479,11 @@ public class ImportService {
                 if (code == 403 || code == 504 || code == 307 || code == 308 || code == 429) {
                     log.warn("Import job {}: {} respondió {} (location {})",
                             job.getJobId(), what, code, locationOf(e));
-                    if (job.incrementThrottles() > 3) {
+                    if (job.incrementThrottles() > MAX_CONSECUTIVE_THROTTLES) {
                         throw new MalThrottledException();
                     }
-                    if (throttles++ < 2) {
-                        rateLimiter.throttle("HTTP " + code + " en " + what + " (job " + job.getJobId() + ")");
-                        continue;
-                    }
+                    rateLimiter.throttle("HTTP " + code + " en " + what + " (job " + job.getJobId() + ")");
+                    continue;
                 }
                 throw e;
             } catch (RuntimeException e) {
@@ -558,7 +563,7 @@ public class ImportService {
 
     private static final class MalThrottledException extends RuntimeException {
         MalThrottledException() {
-            super("esperá unos minutos y usá «Reintentar fallidos»");
+            super("esperá unos minutos y usá «Reintentar»");
         }
     }
 }
