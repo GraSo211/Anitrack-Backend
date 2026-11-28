@@ -89,6 +89,21 @@ class SeasonChainResolverTest {
     }
 
     @Test
+    void stopsAtTheNumberOfScoresWithoutFetchingTheNextSequel() {
+        Map<Integer, ImportAnimeDetail> details = new HashMap<>();
+        details.put(1, anime(1, rel(2, "sequel")));
+        details.put(2, anime(2, rel(1, "prequel"), rel(3, "sequel")));
+
+        assertThat(resolver.resolve(details.get(1), fetcher(details), 1))
+                .extracting(ImportSeason::malId)
+                .containsExactly(1);
+
+        assertThat(resolver.resolve(details.get(1), fetcher(details), 2))
+                .extracting(ImportSeason::malId)
+                .containsExactly(1, 2);
+    }
+
+    @Test
     void capsSeasonsAtTwenty() {
         Map<Integer, ImportAnimeDetail> details = new HashMap<>();
         for (int id = 1; id <= 30; id++) {

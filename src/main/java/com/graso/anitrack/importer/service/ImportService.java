@@ -52,8 +52,8 @@ public class ImportService {
 
     private static final Logger log = LoggerFactory.getLogger(ImportService.class);
     private static final String MAL_STATUS_COMPLETED = "completed";
-    // MAL corta a los ~300 requests: hasta 6 pausas de 5 min antes de abortar y dejar reintentar.
-    private static final int MAX_CONSECUTIVE_THROTTLES = 6;
+    // MAL corta a los ~300 requests: hasta 10 pausas de 5 min antes de abortar y dejar reintentar.
+    private static final int MAX_CONSECUTIVE_THROTTLES = 10;
 
     private final MyAnimeListAnimeListClient client;
     private final MyAnimeListImportMapper mapper;
@@ -222,7 +222,9 @@ public class ImportService {
                 base = detail(job, match.malId());
             }
 
-            List<ImportSeason> chain = chainResolver.resolve(base, id -> detail(job, id));
+            List<ImportSeason> chain = source.scores().isEmpty()
+                    ? List.of(new ImportSeason(base.id(), base.title(), base.numEpisodes(), base.startDate(), base.image(), 1))
+                    : chainResolver.resolve(base, id -> detail(job, id), source.scores().size());
             ScoreMapper.Result mapped = scoreMapper.map(source.scores(), chain, existing, base.id());
             row.status = RowStatus.READY;
             row.candidates = candidates;
@@ -371,7 +373,9 @@ public class ImportService {
     private void reResolveRow(ImportJob job, ImportJob.RowState row, int malId) {
         try {
             ImportAnimeDetail base = detail(job, malId);
-            List<ImportSeason> chain = chainResolver.resolve(base, id -> detail(job, id));
+            List<ImportSeason> chain = row.source.scores().isEmpty()
+                    ? List.of(new ImportSeason(base.id(), base.title(), base.numEpisodes(), base.startDate(), base.image(), 1))
+                    : chainResolver.resolve(base, id -> detail(job, id), row.source.scores().size());
             ScoreMapper.Result mapped = scoreMapper.map(row.source.scores(), chain, job.existing(), base.id());
             row.status = RowStatus.READY;
             row.candidates = List.of(mapper.toCandidate(base));

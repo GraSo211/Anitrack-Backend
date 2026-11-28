@@ -16,6 +16,14 @@ public class SeasonChainResolver {
     private static final int MAX_SEASONS = 20;
 
     public List<ImportSeason> resolve(ImportAnimeDetail base, IntFunction<ImportAnimeDetail> detailFetcher) {
+        return resolve(base, detailFetcher, MAX_SEASONS);
+    }
+
+    public List<ImportSeason> resolve(
+            ImportAnimeDetail base,
+            IntFunction<ImportAnimeDetail> detailFetcher,
+            int maxSeasons) {
+        int limit = Math.max(1, Math.min(maxSeasons, MAX_SEASONS));
         Set<Integer> walkedBack = new HashSet<>();
         walkedBack.add(base.id());
         ImportAnimeDetail root = base;
@@ -32,7 +40,7 @@ public class SeasonChainResolver {
         walkedForward.add(root.id());
         List<ImportSeason> seasons = new ArrayList<>();
         ImportAnimeDetail current = root;
-        for (int order = 1; order <= MAX_SEASONS; order++) {
+        for (int order = 1; order <= limit; order++) {
             seasons.add(new ImportSeason(
                     current.id(),
                     current.title(),
@@ -40,6 +48,9 @@ public class SeasonChainResolver {
                     current.startDate(),
                     current.image(),
                     order));
+            if (order == limit) {
+                break;
+            }
             ImportAnimeDetail next = follow(current, "sequel", detailFetcher, walkedForward);
             if (next == null) {
                 break;
