@@ -46,7 +46,7 @@ public class AniListClient {
                 .block(Duration.ofSeconds(10));
     }
 
-    private static final String ANIME_MEDIA_FIELDS = """
+    static final String ANIME_MEDIA_FIELDS = """
             id
             idMal
             title {
@@ -124,15 +124,95 @@ public class AniListClient {
             }
             """;
 
-    private static final String FETCH_ANIME_BY_ID_QUERY = """
-            query($id: Int, $idMal: Int) {
-              Media(id: $id, idMal: $idMal, type: ANIME) {
-            """ + ANIME_MEDIA_FIELDS + """
+    static final String ANIME_DETAIL_FIELDS = ANIME_MEDIA_FIELDS + """
+            rankings {
+              rank
+              type
+              format
+              year
+              season
+              allTime
+              context
+            }
+            tags {
+              id
+              name
+              rank
+              category
+              isGeneralSpoiler
+              isMediaSpoiler
+            }
+            externalLinks {
+              id
+              site
+              url
+              type
+              icon
+              color
+              language
+            }
+            characters(page: 1, perPage: 6, sort: [ROLE, RELEVANCE, ID]) {
+              pageInfo {
+                total
+                hasNextPage
+              }
+              edges {
+                role
+                node {
+                  id
+                  name {
+                    full
+                    native
+                  }
+                  image {
+                    large
+                    medium
+                  }
+                }
+                voiceActors(language: JAPANESE, sort: [RELEVANCE, ID]) {
+                  id
+                  name {
+                    full
+                    native
+                  }
+                  image {
+                    large
+                    medium
+                  }
+                }
+              }
+            }
+            staff(page: 1, perPage: 12, sort: [RELEVANCE, ID]) {
+              pageInfo {
+                total
+                hasNextPage
+              }
+              edges {
+                role
+                node {
+                  id
+                  name {
+                    full
+                    native
+                  }
+                  image {
+                    large
+                    medium
+                  }
+                }
               }
             }
             """;
 
-    private static final String FETCH_ANIMES_BY_MAL_IDS_QUERY = """
+    static final String FETCH_ANIME_BY_ID_QUERY = """
+            query($id: Int, $idMal: Int) {
+              Media(id: $id, idMal: $idMal, type: ANIME) {
+            """ + ANIME_DETAIL_FIELDS + """
+              }
+            }
+            """;
+
+    static final String FETCH_ANIMES_BY_MAL_IDS_QUERY = """
             query($idMal_in: [Int]) {
               Page(page: 1, perPage: 50) {
                 media(idMal_in: $idMal_in, type: ANIME) {
