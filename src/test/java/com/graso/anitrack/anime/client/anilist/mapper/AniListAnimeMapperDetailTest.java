@@ -84,4 +84,32 @@ class AniListAnimeMapperDetailTest {
             assertThat(p.hasNextPage()).isFalse();
         }
     }
+
+    @Test
+    void nullElementsInListsAreSkippedInsteadOfFailing() throws Exception {
+        String json = "{\"data\":{\"Media\":{\"id\":1,\"description\":\"<p>x</p>\","
+                + "\"rankings\":[null,{\"rank\":null,\"type\":\"RATED\"},{\"rank\":2,\"type\":\"RATED\"}],"
+                + "\"tags\":[null,{\"name\":\"Elf\",\"rank\":90}],"
+                + "\"externalLinks\":[null,{\"type\":\"STREAMING\",\"site\":\"Crunchyroll\",\"url\":\"u\"}],"
+                + "\"characters\":{\"edges\":[null,{\"role\":\"MAIN\",\"node\":null},"
+                + "{\"role\":\"MAIN\",\"node\":{\"id\":1,\"name\":{\"full\":\"Frieren\"}}}]},"
+                + "\"staff\":{\"edges\":[null,{\"role\":\"Director\",\"node\":null},"
+                + "{\"role\":\"Director\",\"node\":{\"id\":2,\"name\":{\"full\":\"Saito\"}}}]}}}}";
+        Anime a = mapper.toDomain(objectMapper.readValue(json, ResponseFetchByIdAniListDto.class));
+        assertThat(a.getRankings()).extracting(MediaRanking::rank).containsExactly(2);
+        assertThat(a.getTags()).extracting(MediaTag::name).containsExactly("Elf");
+        assertThat(a.getStreamingLinks()).extracting(StreamingLink::site).containsExactly("Crunchyroll");
+        assertThat(a.getCharacters().items()).extracting(AnimeCharacter::name).containsExactly("Frieren");
+        assertThat(a.getStaff().items()).extracting(StaffMember::name).containsExactly("Saito");
+    }
+
+    @Test
+    void personImagePrefersMediumAndFallsBackToLarge() throws Exception {
+        String json = "{\"data\":{\"Media\":{\"id\":1,\"description\":\"<p>x</p>\","
+                + "\"characters\":{\"edges\":["
+                + "{\"node\":{\"id\":1,\"image\":{\"large\":\"L\",\"medium\":\"M\"}}},"
+                + "{\"node\":{\"id\":2,\"image\":{\"large\":\"L2\"}}}]}}}}";
+        Anime a = mapper.toDomain(objectMapper.readValue(json, ResponseFetchByIdAniListDto.class));
+        assertThat(a.getCharacters().items()).extracting(AnimeCharacter::image).containsExactly("M", "L2");
+    }
 }

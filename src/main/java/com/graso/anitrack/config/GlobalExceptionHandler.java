@@ -20,7 +20,11 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(WebClientResponseException.class)
     public ResponseEntity<Map<String, String>> handleWebClientResponseException(WebClientResponseException e) {
-        log.error("WebClient error: {} - {}", e.getStatusCode(), e.getResponseBodyAsString(), e);
+        if (e.getStatusCode().is5xxServerError()) {
+            log.error("WebClient error: {} - {}", e.getStatusCode(), e.getResponseBodyAsString(), e);
+        } else {
+            log.warn("WebClient error: {} - {}", e.getStatusCode(), e.getResponseBodyAsString());
+        }
         return ResponseEntity.status(e.getStatusCode())
                 .body(Map.of("error", e.getResponseBodyAsString()));
     }

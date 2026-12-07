@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 @Component
 public class AniListAnimeMapper {
@@ -76,6 +77,7 @@ public class AniListAnimeMapper {
         List<ResponseFetchByIdAniListDto.Data.CharacterEdge> edges =
                 dto != null && dto.edges() != null ? dto.edges() : List.of();
         List<AnimeCharacter> items = edges.stream()
+                .filter(Objects::nonNull)
                 .filter(edge -> edge.node() != null)
                 .map(edge -> {
                     ResponseFetchByIdAniListDto.Data.Person node = edge.node();
@@ -106,7 +108,7 @@ public class AniListAnimeMapper {
         Map<Integer, ResponseFetchByIdAniListDto.Data.Person> people = new LinkedHashMap<>();
         Map<Integer, List<String>> roles = new LinkedHashMap<>();
         for (ResponseFetchByIdAniListDto.Data.StaffEdge edge : edges) {
-            if (edge.node() == null) continue;
+            if (edge == null || edge.node() == null) continue;
             people.putIfAbsent(edge.node().id(), edge.node());
             List<String> personRoles = roles.computeIfAbsent(edge.node().id(), k -> new ArrayList<>());
             if (edge.role() != null) personRoles.add(edge.role());
@@ -269,8 +271,10 @@ public class AniListAnimeMapper {
     private List<MediaRanking> mapRankings(List<ResponseFetchByIdAniListDto.Data.Ranking> rankings) {
         if (rankings == null) return null;
         return rankings.stream()
+                .filter(Objects::nonNull)
+                .filter(r -> r.rank() != null)
                 .map(r -> new MediaRanking(
-                        r.rank() != null ? r.rank() : 0,
+                        r.rank(),
                         r.type(),
                         r.format(),
                         r.year(),
@@ -283,6 +287,7 @@ public class AniListAnimeMapper {
     private List<MediaTag> mapTags(List<ResponseFetchByIdAniListDto.Data.MediaTagDto> tags) {
         if (tags == null) return null;
         return tags.stream()
+                .filter(Objects::nonNull)
                 .map(t -> new MediaTag(
                         t.name(),
                         t.rank() != null ? t.rank() : 0,
@@ -295,6 +300,7 @@ public class AniListAnimeMapper {
     private List<StreamingLink> mapStreamingLinks(List<ResponseFetchByIdAniListDto.Data.ExternalLink> links) {
         if (links == null) return null;
         return links.stream()
+                .filter(Objects::nonNull)
                 .filter(l -> "STREAMING".equals(l.type()))
                 .map(l -> new StreamingLink(l.site(), l.url(), l.icon(), l.color(), l.language()))
                 .toList();
@@ -316,7 +322,7 @@ public class AniListAnimeMapper {
 
     private String personImage(ResponseFetchByIdAniListDto.Data.Person p) {
         if (p.image() == null) return null;
-        return p.image().large() != null ? p.image().large() : p.image().medium();
+        return p.image().medium() != null ? p.image().medium() : p.image().large();
     }
 
     private boolean hasNext(ResponseFetchByIdAniListDto.Data.PageInfo info) {

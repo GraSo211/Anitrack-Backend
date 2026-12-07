@@ -30,4 +30,17 @@ class GlobalExceptionHandlerValidationTest {
         assertThat(res.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(res.getBody()).containsKey("error");
     }
+
+    @Test
+    void webClientErrorKeepsStatusAndBody() {
+        var res = handler.handleWebClientResponseException(org.springframework.web.reactive.function.client.WebClientResponseException
+                .create(404, "Not Found", org.springframework.http.HttpHeaders.EMPTY, "nope".getBytes(), null));
+        assertThat(res.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(res.getBody()).containsEntry("error", "nope");
+
+        var res5 = handler.handleWebClientResponseException(org.springframework.web.reactive.function.client.WebClientResponseException
+                .create(502, "Bad Gateway", org.springframework.http.HttpHeaders.EMPTY, "down".getBytes(), null));
+        assertThat(res5.getStatusCode()).isEqualTo(HttpStatus.BAD_GATEWAY);
+        assertThat(res5.getBody()).containsEntry("error", "down");
+    }
 }
