@@ -23,7 +23,8 @@ class AniListClientQueriesTest {
     @Test
     void pageQueriesUse25PerPageAndPageVariable() {
         assertThat(AniListClient.FETCH_CHARACTERS_PAGE_QUERY)
-                .contains("page: $page", "perPage: 25", "voiceActors(language: JAPANESE");
-        assertThat(AniListClient.FETCH_STAFF_PAGE_QUERY).contains("page: $page", "perPage: 25");
+                .contains("page: $page", "perPage: 25", "voiceActors(language: JAPANESE", "sort: [ROLE, RELEVANCE, ID]");
+        assertThat(AniListClient.FETCH_STAFF_PAGE_QUERY)
+                .contains("page: $page", "perPage: 25", "sort: [RELEVANCE, ID]");
     }
 }
