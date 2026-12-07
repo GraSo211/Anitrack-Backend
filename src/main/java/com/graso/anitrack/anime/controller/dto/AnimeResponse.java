@@ -29,7 +29,12 @@ public record AnimeResponse(
         MediaRelations relations,
         String studio,
         @JsonProperty("isAdult") boolean isAdult,
-        AiringSchedule nextAiringEpisode
+        AiringSchedule nextAiringEpisode,
+        List<MediaRanking> rankings,
+        List<MediaTag> tags,
+        List<StreamingLink> streamingLinks,
+        PageResult<AnimeCharacter> characters,
+        PageResult<StaffMember> staff
 ) {
     public static AnimeResponse from(Anime anime) {
         return new AnimeResponse(
@@ -56,7 +61,12 @@ public record AnimeResponse(
                 anime.getRelations(),
                 anime.getStudio(),
                 anime.isAdult(),
-                anime.getNextAiringEpisode()
+                anime.getNextAiringEpisode(),
+                anime.getRankings(),
+                anime.getTags(),
+                anime.getStreamingLinks(),
+                anime.getCharacters(),
+                anime.getStaff()
         );
     }
 }

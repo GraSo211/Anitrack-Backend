@@ -6,10 +6,15 @@ import org.jsoup.Jsoup;
 import org.jsoup.safety.Safelist;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Component
 public class AniListAnimeMapper {
+
+    private static final int STAFF_PREVIEW_SIZE = 6;
 
     public Anime toDomain(ResponseFetchByIdAniListDto response) {
         return toDomain(response.data().media());
@@ -57,8 +62,62 @@ public class AniListAnimeMapper {
 
                 dto.isAdult() != null ? dto.isAdult() : false,
 
-                mapAiringSchedule(dto.nextAiringEpisode())
+                mapAiringSchedule(dto.nextAiringEpisode()),
+
+                mapRankings(dto.rankings()),
+                mapTags(dto.tags()),
+                mapStreamingLinks(dto.externalLinks()),
+                dto.characters() != null ? toCharacterPage(dto.characters(), 1) : null,
+                mapStaffPreview(dto.staff())
         );
+    }
+
+    public PageResult<AnimeCharacter> toCharacterPage(ResponseFetchByIdAniListDto.Data.Characters dto, int page) {
+        List<ResponseFetchByIdAniListDto.Data.CharacterEdge> edges =
+                dto != null && dto.edges() != null ? dto.edges() : List.of();
+        List<AnimeCharacter> items = edges.stream()
+                .filter(edge -> edge.node() != null)
+                .map(edge -> {
+                    ResponseFetchByIdAniListDto.Data.Person node = edge.node();
+                    return new AnimeCharacter(
+                            node.id(),
+                            fullName(node),
+                            nativeName(node),
+                            personImage(node),
+                            edge.role(),
+                            firstVoiceActor(edge.voiceActors())
+                    );
+                })
+                .toList();
+        return new PageResult<>(items, page, hasNext(dto != null ? dto.pageInfo() : null), total(dto != null ? dto.pageInfo() : null));
+    }
+
+    public PageResult<StaffMember> toStaffPage(ResponseFetchByIdAniListDto.Data.Staff dto, int page) {
+        return toStaffPage(dto, page, Integer.MAX_VALUE);
+    }
+
+    private PageResult<StaffMember> mapStaffPreview(ResponseFetchByIdAniListDto.Data.Staff dto) {
+        return dto != null ? toStaffPage(dto, 1, STAFF_PREVIEW_SIZE) : null;
+    }
+
+    private PageResult<StaffMember> toStaffPage(ResponseFetchByIdAniListDto.Data.Staff dto, int page, int limit) {
+        List<ResponseFetchByIdAniListDto.Data.StaffEdge> edges =
+                dto != null && dto.edges() != null ? dto.edges() : List.of();
+        Map<Integer, ResponseFetchByIdAniListDto.Data.Person> people = new LinkedHashMap<>();
+        Map<Integer, List<String>> roles = new LinkedHashMap<>();
+        for (ResponseFetchByIdAniListDto.Data.StaffEdge edge : edges) {
+            if (edge.node() == null) continue;
+            people.putIfAbsent(edge.node().id(), edge.node());
+            List<String> personRoles = roles.computeIfAbsent(edge.node().id(), k -> new ArrayList<>());
+            if (edge.role() != null) personRoles.add(edge.role());
+        }
+        List<StaffMember> grouped = people.values().stream()
+                .map(p -> new StaffMember(p.id(), fullName(p), nativeName(p), personImage(p), List.copyOf(roles.get(p.id()))))
+                .toList();
+        boolean truncated = grouped.size() > limit;
+        List<StaffMember> items = truncated ? grouped.subList(0, limit) : grouped;
+        ResponseFetchByIdAniListDto.Data.PageInfo info = dto != null ? dto.pageInfo() : null;
+        return new PageResult<>(items, page, truncated || hasNext(info), total(info));
     }
 
     public AnimeTopSeason toAnimeTopSeason(ResponseTopSeasonAnimeDto.Data.AnimeData.Media response) {
@@ -205,5 +264,66 @@ public class AniListAnimeMapper {
 
     private <T> List<T> safeList(List<T> list) {
         return list != null ? list : List.of();
+    }
+
+    private List<MediaRanking> mapRankings(List<ResponseFetchByIdAniListDto.Data.Ranking> rankings) {
+        if (rankings == null) return null;
+        return rankings.stream()
+                .map(r -> new MediaRanking(
+                        r.rank() != null ? r.rank() : 0,
+                        r.type(),
+                        r.format(),
+                        r.year(),
+                        r.season(),
+                        Boolean.TRUE.equals(r.allTime())
+                ))
+                .toList();
+    }
+
+    private List<MediaTag> mapTags(List<ResponseFetchByIdAniListDto.Data.MediaTagDto> tags) {
+        if (tags == null) return null;
+        return tags.stream()
+                .map(t -> new MediaTag(
+                        t.name(),
+                        t.rank() != null ? t.rank() : 0,
+                        t.category(),
+                        Boolean.TRUE.equals(t.isGeneralSpoiler()) || Boolean.TRUE.equals(t.isMediaSpoiler())
+                ))
+                .toList();
+    }
+
+    private List<StreamingLink> mapStreamingLinks(List<ResponseFetchByIdAniListDto.Data.ExternalLink> links) {
+        if (links == null) return null;
+        return links.stream()
+                .filter(l -> "STREAMING".equals(l.type()))
+                .map(l -> new StreamingLink(l.site(), l.url(), l.icon(), l.color(), l.language()))
+                .toList();
+    }
+
+    private VoiceActor firstVoiceActor(List<ResponseFetchByIdAniListDto.Data.Person> actors) {
+        if (actors == null || actors.isEmpty() || actors.get(0) == null) return null;
+        ResponseFetchByIdAniListDto.Data.Person a = actors.get(0);
+        return new VoiceActor(a.id(), fullName(a), nativeName(a), personImage(a));
+    }
+
+    private String fullName(ResponseFetchByIdAniListDto.Data.Person p) {
+        return p.name() != null ? p.name().full() : null;
+    }
+
+    private String nativeName(ResponseFetchByIdAniListDto.Data.Person p) {
+        return p.name() != null ? p.name().nativeName() : null;
+    }
+
+    private String personImage(ResponseFetchByIdAniListDto.Data.Person p) {
+        if (p.image() == null) return null;
+        return p.image().large() != null ? p.image().large() : p.image().medium();
+    }
+
+    private boolean hasNext(ResponseFetchByIdAniListDto.Data.PageInfo info) {
+        return info != null && Boolean.TRUE.equals(info.hasNextPage());
+    }
+
+    private Integer total(ResponseFetchByIdAniListDto.Data.PageInfo info) {
+        return info != null ? info.total() : null;
     }
 }

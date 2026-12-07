@@ -46,7 +46,13 @@ public record ResponseFetchByIdAniListDto(Data data) {
                 NextAiringEpisode nextAiringEpisode,
 
                 Relations relations,
-                Trailer trailer
+                Trailer trailer,
+
+                List<Ranking> rankings,
+                List<MediaTagDto> tags,
+                List<ExternalLink> externalLinks,
+                Characters characters,
+                Staff staff
         ) {
         }
 
@@ -119,6 +125,88 @@ public record ResponseFetchByIdAniListDto(Data data) {
                 Integer timeUntilAiring,
                 Integer episode,
                 Integer mediaId
+        ) {
+        }
+
+        public record Ranking(
+                Integer rank,
+                String type,
+                String format,
+                Integer year,
+                String season,
+                Boolean allTime,
+                String context
+        ) {
+        }
+
+        public record MediaTagDto(
+                Integer id,
+                String name,
+                Integer rank,
+                String category,
+                Boolean isGeneralSpoiler,
+                Boolean isMediaSpoiler
+        ) {
+        }
+
+        public record ExternalLink(
+                Integer id,
+                String site,
+                String url,
+                String type,
+                String icon,
+                String color,
+                String language
+        ) {
+        }
+
+        public record PageInfo(
+                Integer total,
+                Boolean hasNextPage
+        ) {
+        }
+
+        public record PersonName(
+                String full,
+                @JsonProperty("native") String nativeName
+        ) {
+        }
+
+        public record PersonImage(
+                String large,
+                String medium
+        ) {
+        }
+
+        public record Person(
+                int id,
+                PersonName name,
+                PersonImage image
+        ) {
+        }
+
+        public record CharacterEdge(
+                String role,
+                Person node,
+                List<Person> voiceActors
+        ) {
+        }
+
+        public record Characters(
+                PageInfo pageInfo,
+                List<CharacterEdge> edges
+        ) {
+        }
+
+        public record StaffEdge(
+                String role,
+                Person node
+        ) {
+        }
+
+        public record Staff(
+                PageInfo pageInfo,
+                List<StaffEdge> edges
         ) {
         }
     }

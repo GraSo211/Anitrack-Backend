@@ -1,0 +1,24 @@
+{"data":{"Media":{
+ "id":154587,"idMal":52991,
+ "title":{"romaji":"Sousou no Frieren","english":"Frieren: Beyond Journey's End"},
+ "description":"<p>x</p>","genres":[],"synonyms":[],
+ "rankings":[
+  {"rank":1,"type":"RATED","format":"TV","allTime":true},
+  {"rank":4,"type":"POPULAR","format":"TV","year":2023,"allTime":false}],
+ "tags":[
+  {"name":"Elf","rank":96,"category":"Cast-Traits","isGeneralSpoiler":false,"isMediaSpoiler":false},
+  {"name":"Tragedy","rank":70,"isGeneralSpoiler":false,"isMediaSpoiler":true}],
+ "externalLinks":[
+  {"id":1,"site":"Crunchyroll","url":"https://crunchyroll.com/x","type":"STREAMING","icon":"https://i/cr.png","color":"#F88B24","language":"Japanese"},
+  {"id":2,"site":"Twitter","url":"https://twitter.com/x","type":"INFO"}],
+ "characters":{"pageInfo":{"total":40,"hasNextPage":true},"edges":[
+  {"role":"MAIN","node":{"id":1,"name":{"full":"Frieren","native":"フリーレン"},"image":{"large":"https://i/f.png","medium":"https://i/fm.png"}},
+   "voiceActors":[
+    {"id":10,"name":{"full":"Atsumi Tanezaki","native":"種﨑敦美"},"image":{"large":"https://i/a.png"}},
+    {"id":11,"name":{"full":"Other Actor","native":"x"},"image":{"medium":"https://i/o.png"}}]},
+  {"role":"MAIN","node":{"id":2,"name":{"full":"Stark","native":"シュタルク"},"image":{"medium":"https://i/s.png"}},"voiceActors":[]}]},
+ "staff":{"pageInfo":{"total":30,"hasNextPage":false},"edges":[
+  {"role":"Director","node":{"id":100,"name":{"full":"Keiichirou Saitou","native":"斎藤圭一郎"},"image":{"large":"https://i/k.png"}}},
+  {"role":"Music","node":{"id":101,"name":{"full":"Evan Call","native":"エヴァン・コール"},"image":{"large":"https://i/e.png"}}},
+  {"role":"Storyboard (ep 1)","node":{"id":100,"name":{"full":"Keiichirou Saitou","native":"斎藤圭一郎"},"image":{"large":"https://i/k.png"}}}]}
+}}}

@@ -33,6 +33,11 @@ public class Anime {
     private final String studio;
     private final boolean isAdult;
     private final AiringSchedule nextAiringEpisode;
+    private final List<MediaRanking> rankings;
+    private final List<MediaTag> tags;
+    private final List<StreamingLink> streamingLinks;
+    private final PageResult<AnimeCharacter> characters;
+    private final PageResult<StaffMember> staff;
 
     public void keepOnlyAnimeRelations() {
         if (relations == null) return;
