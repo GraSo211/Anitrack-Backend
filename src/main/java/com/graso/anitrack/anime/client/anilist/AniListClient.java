@@ -222,6 +222,89 @@ public class AniListClient {
             }
             """;
 
+    static final String FETCH_CHARACTERS_PAGE_QUERY = """
+            query($id: Int, $page: Int) {
+              Media(id: $id, type: ANIME) {
+                characters(page: $page, perPage: 25, sort: [ROLE, RELEVANCE, ID]) {
+                  pageInfo {
+                    total
+                    hasNextPage
+                  }
+                  edges {
+                    role
+                    node {
+                      id
+                      name {
+                        full
+                        native
+                      }
+                      image {
+                        large
+                        medium
+                      }
+                    }
+                    voiceActors(language: JAPANESE, sort: [RELEVANCE, ID]) {
+                      id
+                      name {
+                        full
+                        native
+                      }
+                      image {
+                        large
+                        medium
+                      }
+                    }
+                  }
+                }
+              }
+            }
+            """;
+
+    static final String FETCH_STAFF_PAGE_QUERY = """
+            query($id: Int, $page: Int) {
+              Media(id: $id, type: ANIME) {
+                staff(page: $page, perPage: 25, sort: [RELEVANCE, ID]) {
+                  pageInfo {
+                    total
+                    hasNextPage
+                  }
+                  edges {
+                    role
+                    node {
+                      id
+                      name {
+                        full
+                        native
+                      }
+                      image {
+                        large
+                        medium
+                      }
+                    }
+                  }
+                }
+              }
+            }
+            """;
+
+    public PageResult<AnimeCharacter> findCharacters(int id, int page) {
+        ResponseFetchByIdAniListDto response = executeQuery(FETCH_CHARACTERS_PAGE_QUERY,
+                Map.of("id", id, "page", page), ResponseFetchByIdAniListDto.class);
+        if (response == null || response.data() == null || response.data().media() == null) {
+            return new PageResult<>(List.of(), page, false, 0);
+        }
+        return aniListAnimeMapper.toCharacterPage(response.data().media().characters(), page);
+    }
+
+    public PageResult<StaffMember> findStaff(int id, int page) {
+        ResponseFetchByIdAniListDto response = executeQuery(FETCH_STAFF_PAGE_QUERY,
+                Map.of("id", id, "page", page), ResponseFetchByIdAniListDto.class);
+        if (response == null || response.data() == null || response.data().media() == null) {
+            return new PageResult<>(List.of(), page, false, 0);
+        }
+        return aniListAnimeMapper.toStaffPage(response.data().media().staff(), page);
+    }
+
     public Anime findById(int id) {
         ResponseFetchByIdAniListDto response = executeQuery(FETCH_ANIME_BY_ID_QUERY, Map.of("id", id), ResponseFetchByIdAniListDto.class);
         return aniListAnimeMapper.toDomain(response);

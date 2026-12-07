@@ -1,6 +1,7 @@
 package com.graso.anitrack.anime.controller;
 
 import com.graso.anitrack.anime.controller.dto.*;
+import com.graso.anitrack.anime.model.*;
 import com.graso.anitrack.anime.service.AnimeService;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -23,6 +24,18 @@ public class AnimeController {
     @GetMapping("/{id}")
     public ResponseEntity<AnimeResponse> getAnimeById(@PathVariable int id) {
         return ResponseEntity.ok(AnimeResponse.from(animeService.getById(id)));
+    }
+
+    @GetMapping("/{id}/characters")
+    public ResponseEntity<PageResult<AnimeCharacter>> getCharacters(
+            @PathVariable int id, @RequestParam(defaultValue = "1") @Min(1) int page) {
+        return ResponseEntity.ok(animeService.getCharacters(id, page));
+    }
+
+    @GetMapping("/{id}/staff")
+    public ResponseEntity<PageResult<StaffMember>> getStaff(
+            @PathVariable int id, @RequestParam(defaultValue = "1") @Min(1) int page) {
+        return ResponseEntity.ok(animeService.getStaff(id, page));
     }
 
     @GetMapping("/mal/{id}")

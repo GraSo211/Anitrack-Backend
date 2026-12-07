@@ -21,6 +21,14 @@ public class AnimeService {
         return anime;
     }
 
+    public PageResult<AnimeCharacter> getCharacters(int id, int page) {
+        return aniListClient.findCharacters(id, page);
+    }
+
+    public PageResult<StaffMember> getStaff(int id, int page) {
+        return aniListClient.findStaff(id, page);
+    }
+
     public Anime getByMalId(int id) {
         Anime anime = aniListClient.findByMalId(id);
         anime.keepOnlyAnimeRelations();

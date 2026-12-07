@@ -19,4 +19,11 @@ class AniListClientQueriesTest {
         assertThat(AniListClient.FETCH_ANIMES_BY_MAL_IDS_QUERY)
                 .doesNotContain("rankings", "externalLinks", "characters", "staff");
     }
+
+    @Test
+    void pageQueriesUse25PerPageAndPageVariable() {
+        assertThat(AniListClient.FETCH_CHARACTERS_PAGE_QUERY)
+                .contains("page: $page", "perPage: 25", "voiceActors(language: JAPANESE");
+        assertThat(AniListClient.FETCH_STAFF_PAGE_QUERY).contains("page: $page", "perPage: 25");
+    }
 }

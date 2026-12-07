@@ -73,4 +73,15 @@ class AniListAnimeMapperDetailTest {
         assertThat(a.getCharacters()).isNull();
         assertThat(AnimeResponse.from(a).staff()).isNull();
     }
+
+    @Test
+    void staffPageGroupsWithinPageAndKeepsPageNumber() throws Exception {
+        try (InputStream in = getClass().getResourceAsStream("/anilist/media-detail.json")) {
+            ResponseFetchByIdAniListDto dto = objectMapper.readValue(in, ResponseFetchByIdAniListDto.class);
+            PageResult<StaffMember> p = mapper.toStaffPage(dto.data().media().staff(), 3);
+            assertThat(p.page()).isEqualTo(3);
+            assertThat(p.items()).hasSize(2);
+            assertThat(p.hasNextPage()).isFalse();
+        }
+    }
 }
