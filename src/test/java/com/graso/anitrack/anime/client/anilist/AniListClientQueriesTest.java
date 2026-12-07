@@ -27,4 +27,10 @@ class AniListClientQueriesTest {
         assertThat(AniListClient.FETCH_STAFF_PAGE_QUERY)
                 .contains("page: $page", "perPage: 25", "sort: [RELEVANCE, ID]");
     }
+
+    @Test
+    void pageQueriesSelectMediaIdSoPrimitiveIdDeserializes() {
+        assertThat(AniListClient.FETCH_CHARACTERS_PAGE_QUERY).containsPattern("Media\\(id: \\$id, type: ANIME\\) \\{\\s+id\\s");
+        assertThat(AniListClient.FETCH_STAFF_PAGE_QUERY).containsPattern("Media\\(id: \\$id, type: ANIME\\) \\{\\s+id\\s");
+    }
 }

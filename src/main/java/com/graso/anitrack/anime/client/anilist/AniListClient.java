@@ -225,6 +225,7 @@ public class AniListClient {
     static final String FETCH_CHARACTERS_PAGE_QUERY = """
             query($id: Int, $page: Int) {
               Media(id: $id, type: ANIME) {
+                id
                 characters(page: $page, perPage: 25, sort: [ROLE, RELEVANCE, ID]) {
                   pageInfo {
                     total
@@ -263,6 +264,7 @@ public class AniListClient {
     static final String FETCH_STAFF_PAGE_QUERY = """
             query($id: Int, $page: Int) {
               Media(id: $id, type: ANIME) {
+                id
                 staff(page: $page, perPage: 25, sort: [RELEVANCE, ID]) {
                   pageInfo {
                     total
