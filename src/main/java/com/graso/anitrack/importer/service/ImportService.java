@@ -40,6 +40,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -118,17 +119,22 @@ public class ImportService {
             List<Integer> excludedMalIds,
             List<RowDecision> decisions) {
         ImportJob job = require(jobId);
+        requireReviewable(job);
+        List<RowDecision> validDecisions = nonNull(decisions);
         job.setToken(token);
-        if (job.getPhase() == ImportPhase.SYNCING) {
-            throw new IllegalStateException("La importación ya está en curso");
-        }
         job.setOverwriteMalIds(overwriteMalIds);
         job.setExcludedMalIds(excludedMalIds);
         job.resetThrottles();
+        if (!validDecisions.isEmpty()) {
+            job.setProgress(new ImportProgress(0, validDecisions.size(), null));
+        }
         job.setPhase(ImportPhase.SYNCING);
         importExecutor.execute(() -> {
             try {
-                applyDecisions(job, decisions);
+                if (!applyDecisions(job, validDecisions, null)) {
+                    finishCancelled(job);
+                    return;
+                }
                 sync(job, rowsWithStatus(job, RowStatus.READY));
             } catch (TokenExpiredException e) {
                 failExpired(job);
@@ -142,17 +148,14 @@ public class ImportService {
 
     public void resolve(String jobId, String token, List<RowDecision> decisions) {
         ImportJob job = require(jobId);
+        requireReviewable(job);
+        List<RowDecision> validDecisions = nonNull(decisions);
         job.setToken(token);
-        if (job.getPhase() == ImportPhase.SYNCING) {
-            throw new IllegalStateException("La importación ya está en curso");
-        }
-        ImportPhase phase = job.getPhase();
-        boolean syncAfter = phase == ImportPhase.PREVIEW_READY || phase == ImportPhase.DONE;
-        if (syncAfter) {
-            job.resetThrottles();
-            job.setPhase(ImportPhase.SYNCING);
-        }
-        importExecutor.execute(() -> reResolve(job, decisions, syncAfter));
+        boolean syncAfter = job.getPhase() == ImportPhase.DONE;
+        job.resetThrottles();
+        job.setProgress(new ImportProgress(0, validDecisions.size(), null));
+        job.setPhase(syncAfter ? ImportPhase.SYNCING : ImportPhase.RESOLVING);
+        importExecutor.execute(() -> reResolve(job, validDecisions, syncAfter));
     }
 
     public void retry(String jobId, String token) {
@@ -361,31 +364,58 @@ public class ImportService {
         }
     }
 
-    private void applyDecisions(ImportJob job, List<RowDecision> decisions) {
-        applyDecisions(job, decisions, null);
-    }
-
-    private void applyDecisions(
+    /**
+     * Re-resolves the rows the user picked a candidate for. Only AMBIGUOUS or NOT_FOUND rows
+     * accept a decision. Returns false if the job was cancelled mid-way.
+     */
+    private boolean applyDecisions(
             ImportJob job,
             List<RowDecision> decisions,
             List<ImportJob.RowState> resolved) {
+        int done = 0;
         for (RowDecision decision : decisions) {
+            if (job.isCancelRequested()) {
+                return false;
+            }
             ImportJob.RowState row = job.rowByNumber(decision.rowNumber());
             if (row == null) {
                 log.warn("Import job {}: no existe la fila {}", job.getJobId(), decision.rowNumber());
-                continue;
+            } else if (row.status != RowStatus.AMBIGUOUS && row.status != RowStatus.NOT_FOUND) {
+                log.warn("Import job {}: la fila {} no admite decisión (estado {})",
+                        job.getJobId(), decision.rowNumber(), row.status);
+            } else {
+                reResolveRow(job, row, decision.malId());
+                if (resolved != null && row.status == RowStatus.READY) {
+                    resolved.add(row);
+                }
             }
-            reResolveRow(job, row, decision.malId());
-            if (resolved != null && row.status == RowStatus.READY) {
-                resolved.add(row);
-            }
+            job.setProgress(new ImportProgress(++done, decisions.size(),
+                    row == null ? null : row.source.title()));
         }
+        return true;
+    }
+
+    private void requireReviewable(ImportJob job) {
+        ImportPhase phase = job.getPhase();
+        if (phase == ImportPhase.SYNCING) {
+            throw new IllegalStateException("La importación ya está en curso");
+        }
+        if (phase != ImportPhase.PREVIEW_READY && phase != ImportPhase.DONE) {
+            throw new IllegalStateException("La importación no está lista para esta acción");
+        }
+    }
+
+    private static List<RowDecision> nonNull(List<RowDecision> decisions) {
+        return decisions == null ? List.of() : decisions.stream().filter(Objects::nonNull).toList();
     }
 
     private void reResolve(ImportJob job, List<RowDecision> decisions, boolean syncAfter) {
         try {
             List<ImportJob.RowState> toSync = new ArrayList<>();
-            applyDecisions(job, decisions, toSync);
+            if (!applyDecisions(job, decisions, syncAfter ? toSync : null)) {
+                finishCancelled(job);
+                return;
+            }
             if (!toSync.isEmpty()) {
                 sync(job, toSync);
                 return;

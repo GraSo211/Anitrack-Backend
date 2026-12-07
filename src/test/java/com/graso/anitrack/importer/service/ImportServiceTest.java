@@ -20,6 +20,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -313,6 +314,79 @@ class ImportServiceTest {
         assertThat(job.previewRows()).singleElement().satisfies(row ->
                 assertThat(row.seasons()).singleElement()
                         .satisfies(season -> assertThat(season.action()).isEqualTo(SeasonAction.SKIP)));
+    }
+
+    @Test
+    void decisionForARowThatIsNotAmbiguousIsIgnored() {
+        when(client.getAnimeList("tok", null)).thenReturn(new AnimeList(List.of()));
+        when(client.getAnimeDetails("tok", 999)).thenThrow(
+                WebClientResponseException.create(404, "Not Found", HttpHeaders.EMPTY, new byte[0], null));
+        when(client.getAnimeDetails("tok", 52991)).thenReturn(details());
+
+        String jobId = service.createJob(csv("nombre;mal_id;calificacion\nNo existe;999;8\n"), "tok");
+        ImportJob job = service.get(jobId);
+        service.start(jobId, "tok", List.of(), List.of(), List.of(new RowDecision(2, 52991)));
+
+        assertThat(job.getPhase()).isEqualTo(ImportPhase.DONE);
+        assertThat(job.previewRows()).singleElement()
+                .satisfies(row -> assertThat(row.status()).isEqualTo(RowStatus.INVALID));
+        verify(client, never()).patchListStatus(anyString(), anyInt(), anyString(), any(), any());
+    }
+
+    @Test
+    void nullDecisionsAreDropped() {
+        when(client.getAnimeList("tok", null)).thenReturn(new AnimeList(List.of()));
+        when(client.searchAnime("tok", "Frieren")).thenReturn(ambiguousSearchResponse());
+        when(client.getAnimeDetails("tok", 52991)).thenReturn(details());
+
+        String jobId = service.createJob(csv("nombre\nFrieren\n"), "tok");
+        ImportJob job = service.get(jobId);
+        service.start(jobId, "tok", List.of(), List.of(), Arrays.asList(null, new RowDecision(2, 52991)));
+
+        assertThat(job.getPhase()).isEqualTo(ImportPhase.DONE);
+        verify(client).patchListStatus("tok", 52991, "completed", null, 28);
+    }
+
+    @Test
+    void cancelDuringDecisionsStopsBeforeSyncing() {
+        when(client.getAnimeList("tok", null)).thenReturn(new AnimeList(List.of()));
+        when(client.searchAnime("tok", "Frieren")).thenReturn(ambiguousSearchResponse());
+
+        String jobId = service.createJob(csv("nombre\nFrieren\n"), "tok");
+        ImportJob job = service.get(jobId);
+        job.requestCancel();
+        service.start(jobId, "tok", List.of(), List.of(), List.of(new RowDecision(2, 52991)));
+
+        assertThat(job.getPhase()).isEqualTo(ImportPhase.CANCELLED);
+        verify(client, never()).getAnimeDetails("tok", 52991);
+    }
+
+    @Test
+    void startIsRejectedWhileTheJobIsStillResolving() {
+        when(client.getAnimeList("tok", null)).thenReturn(new AnimeList(List.of()));
+        when(client.searchAnime("tok", "Frieren")).thenReturn(ambiguousSearchResponse());
+
+        String jobId = service.createJob(csv("nombre\nFrieren\n"), "tok");
+        service.get(jobId).setPhase(ImportPhase.RESOLVING);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.start(jobId, "tok", List.of(), List.of()))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void resolveInPreviewOnlyReResolvesWithoutSyncing() {
+        when(client.getAnimeList("tok", null)).thenReturn(new AnimeList(List.of()));
+        when(client.searchAnime("tok", "Frieren")).thenReturn(ambiguousSearchResponse());
+        when(client.getAnimeDetails("tok", 52991)).thenReturn(details());
+
+        String jobId = service.createJob(csv("nombre\nFrieren\n"), "tok");
+        ImportJob job = service.get(jobId);
+        service.resolve(jobId, "tok", List.of(new RowDecision(2, 52991)));
+
+        assertThat(job.getPhase()).isEqualTo(ImportPhase.PREVIEW_READY);
+        assertThat(job.previewRows()).singleElement()
+                .satisfies(row -> assertThat(row.status()).isEqualTo(RowStatus.READY));
+        verify(client, never()).patchListStatus(anyString(), anyInt(), anyString(), any(), any());
     }
 
     @Test
