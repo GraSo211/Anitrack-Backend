@@ -21,6 +21,8 @@ import java.util.*;
 @Slf4j
 @RequiredArgsConstructor
 public class AniListClient {
+    private static final int KIDS_TAG_MIN_RANK = 80;
+
     private final WebClient aniListWebClient;
     private final AniListAnimeMapper aniListAnimeMapper;
 
@@ -458,6 +460,7 @@ public class AniListClient {
                                 isAdult
                                 tags {
                                   name
+                                  rank
                                 }
                                 title {
                                   romaji
@@ -505,7 +508,7 @@ public class AniListClient {
                 for (var schedule : page.airingSchedules()) {
                     var media = schedule.media();
                     if (media == null || media.isAdult()) continue;
-                    if (media.tags() != null && media.tags().stream().anyMatch(t -> "Kids".equals(t.name()))) continue;
+                    if (media.tags() != null && media.tags().stream().anyMatch(t -> "Kids".equals(t.name()) && t.rank() != null && t.rank() >= KIDS_TAG_MIN_RANK)) continue;
                     byMedia.putIfAbsent(media.id(), aniListAnimeMapper.toAnimeReleasing(schedule));
                 }
             }

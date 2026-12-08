@@ -38,7 +38,7 @@ public record ResponseReleasingAnimesAniListDto(Data data) {
             ) {
             }
 
-            public record Tag(String name) {
+            public record Tag(String name, Integer rank) {
             }
         }
     }
