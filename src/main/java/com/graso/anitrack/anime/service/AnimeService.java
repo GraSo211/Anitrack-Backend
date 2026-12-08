@@ -1,5 +1,6 @@
 package com.graso.anitrack.anime.service;
 
+import com.graso.anitrack.administrator.service.HiddenAiringAnimeService;
 import com.graso.anitrack.anime.client.anilist.AniListClient;
 import com.graso.anitrack.anime.model.*;
 import lombok.AllArgsConstructor;
@@ -9,11 +10,13 @@ import org.springframework.stereotype.Service;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 @AllArgsConstructor
 public class AnimeService {
     private final AniListClient aniListClient;
+    private final HiddenAiringAnimeService hiddenAiringAnimeService;
 
     public Anime getById(int id) {
         Anime anime = aniListClient.findById(id);
@@ -64,7 +67,10 @@ public class AnimeService {
     }
 
     public List<AnimeReleasing> getReleasingAnimes() {
-        return aniListClient.findReleasingAnimes();
+        Set<Integer> hidden = hiddenAiringAnimeService.getHiddenIds();
+        return aniListClient.findReleasingAnimes().stream()
+                .filter(a -> !hidden.contains(a.id()))
+                .toList();
     }
 
     public List<AnimeCard> getUpcomingAnimeReleases(int cant) {
