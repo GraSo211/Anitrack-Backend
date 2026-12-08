@@ -1,10 +1,11 @@
 package com.graso.anitrack.anime.controller.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.graso.anitrack.anime.model.*;
+import com.graso.anitrack.translation.service.TranslationResult;
 
 import java.util.List;
-import java.util.Optional;
 
 public record AnimeResponse(
         int id,
@@ -13,9 +14,11 @@ public record AnimeResponse(
         MediaStatus status,
         /** En español si hay traducción; si no, el original en inglés. */
         String description,
-        /** Original de AniList (inglés). */
-        String descriptionOriginal,
+        /** Original de AniList (inglés); solo cuando `description` es una traducción. */
+        @JsonInclude(JsonInclude.Include.NON_NULL) String descriptionOriginal,
         boolean descriptionTranslated,
+        /** No hay traducción todavía pero puede haberla en breve: no conviene cachear esta respuesta mucho tiempo. */
+        boolean descriptionTranslationPending,
         FuzzyDate startDate,
         FuzzyDate endDate,
         MediaSeason season,
@@ -42,18 +45,20 @@ public record AnimeResponse(
         PageResult<StaffMember> staff
 ) {
     public static AnimeResponse from(Anime anime) {
-        return from(anime, Optional.empty());
+        return from(anime, TranslationResult.unavailable());
     }
 
-    public static AnimeResponse from(Anime anime, Optional<String> translatedDescription) {
+    public static AnimeResponse from(Anime anime, TranslationResult translation) {
+        boolean translated = translation.translation().isPresent();
         return new AnimeResponse(
                 anime.getId(),
                 anime.getMalId(),
                 anime.getTitle(),
                 anime.getStatus(),
-                translatedDescription.orElse(anime.getDescription()),
-                anime.getDescription(),
-                translatedDescription.isPresent(),
+                translation.translation().orElse(anime.getDescription()),
+                translated ? anime.getDescription() : null,
+                translated,
+                translation.pending(),
                 anime.getStartDate(),
                 anime.getEndDate(),
                 anime.getSeason(),
