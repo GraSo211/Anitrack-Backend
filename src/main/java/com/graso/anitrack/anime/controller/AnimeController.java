@@ -3,6 +3,7 @@ package com.graso.anitrack.anime.controller;
 import com.graso.anitrack.anime.controller.dto.*;
 import com.graso.anitrack.anime.model.*;
 import com.graso.anitrack.anime.service.AnimeService;
+import com.graso.anitrack.translation.service.DescriptionTranslationService;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import lombok.AllArgsConstructor;
@@ -20,10 +21,11 @@ import java.util.Map;
 public class AnimeController {
 
     private final AnimeService animeService;
+    private final DescriptionTranslationService descriptionTranslationService;
 
     @GetMapping("/{id}")
     public ResponseEntity<AnimeResponse> getAnimeById(@PathVariable int id) {
-        return ResponseEntity.ok(AnimeResponse.from(animeService.getById(id)));
+        return ResponseEntity.ok(withTranslatedDescription(animeService.getById(id)));
     }
 
     @GetMapping("/{id}/characters")
@@ -40,7 +42,13 @@ public class AnimeController {
 
     @GetMapping("/mal/{id}")
     public ResponseEntity<AnimeResponse> getAnimeByMalId(@PathVariable int id) {
-        return ResponseEntity.ok(AnimeResponse.from(animeService.getByMalId(id)));
+        return ResponseEntity.ok(withTranslatedDescription(animeService.getByMalId(id)));
+    }
+
+    /** Solo el detalle se traduce: los listados traerían decenas de descripciones por request. */
+    private AnimeResponse withTranslatedDescription(Anime anime) {
+        return AnimeResponse.from(anime,
+                descriptionTranslationService.translate(anime.getId(), anime.getDescription()));
     }
 
     @GetMapping("/batch")

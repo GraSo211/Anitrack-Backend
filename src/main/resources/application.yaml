@@ -17,6 +17,11 @@ spring:
       ddl-auto: update
     open-in-view: false
 
+deepl:
+  # Vacío = traducción desactivada (se sirve la descripción en inglés).
+  api-key: ${DEEPL_API_KEY:}
+  target-lang: ${DEEPL_TARGET_LANG:ES}
+
 mal:
   client-id: ${MAL_CLIENT_ID}
   client-secret: ${MAL_CLIENT_SECRET}

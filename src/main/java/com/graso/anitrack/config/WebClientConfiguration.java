@@ -3,6 +3,7 @@ package com.graso.anitrack.config;
 import io.netty.channel.ChannelOption;
 import io.netty.handler.timeout.ReadTimeoutHandler;
 import io.netty.handler.timeout.WriteTimeoutHandler;
+import org.springframework.beans.factory.annotation.Value;
 import reactor.core.publisher.Mono;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -52,6 +53,23 @@ public class WebClientConfiguration {
                 .filter(failOnRedirect())
                 .codecs(codecs -> codecs.defaultCodecs().maxInMemorySize(4 * 1024 * 1024))
                 .build();
+    }
+
+    /**
+     * Las claves del plan Free de DeepL terminan en ":fx" y usan otro host que las Pro.
+     * Sin clave se crea igual (DeepLClient queda desactivado y nunca lo usa).
+     */
+    @Bean
+    public WebClient deepLWebClient(@Value("${deepl.api-key:}") String apiKey) {
+        String baseUrl = apiKey.endsWith(":fx") ? "https://api-free.deepl.com" : "https://api.deepl.com";
+        WebClient.Builder builder = WebClient.builder()
+                .baseUrl(baseUrl)
+                .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                .clientConnector(new ReactorClientHttpConnector(createHttpClient()));
+        if (!apiKey.isBlank()) {
+            builder.defaultHeader(HttpHeaders.AUTHORIZATION, "DeepL-Auth-Key " + apiKey);
+        }
+        return builder.build();
     }
 
     /**
