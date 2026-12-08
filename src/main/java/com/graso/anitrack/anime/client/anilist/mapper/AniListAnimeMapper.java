@@ -132,13 +132,14 @@ public class AniListAnimeMapper {
         );
     }
 
-    public AnimeReleasing toAnimeReleasing(ResponseReleasingAnimesAniListDto.Data.Page.Media response) {
+    public AnimeReleasing toAnimeReleasing(ResponseReleasingAnimesAniListDto.Data.Page.Schedule schedule) {
+        var media = schedule.media();
         return new AnimeReleasing(
-                response.id(),
-                response.idMal(),
-                response.title(),
-                response.coverImage(),
-                response.nextAiringEpisode()
+                media.id(),
+                media.idMal(),
+                media.title(),
+                media.coverImage(),
+                new AiringSchedule(schedule.id(), schedule.airingAt(), schedule.timeUntilAiring(), schedule.episode(), schedule.mediaId())
         );
     }
 

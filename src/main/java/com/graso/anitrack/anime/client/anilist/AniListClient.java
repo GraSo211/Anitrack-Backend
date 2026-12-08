@@ -13,6 +13,7 @@ import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
 
@@ -436,56 +437,61 @@ public class AniListClient {
         return candidates;
     }
 
-    @Cacheable(value = "releasingAnimesCache", unless = "#result == null")
+    @Cacheable(value = "releasingAnimesCache", unless = "#result == null || #result.isEmpty()")
     public List<AnimeReleasing> findReleasingAnimes() {
         final String query = """
-                        query ($page: Int, $perPage: Int) {
+                        query ($page: Int, $perPage: Int, $from: Int, $to: Int) {
                           Page(page: $page, perPage: $perPage) {
                             pageInfo {
                               currentPage
-                              lastPage
+                              hasNextPage
                             }
-                            media(type: ANIME, status: RELEASING, isAdult: false, tag_not_in: ["Kids"]) {
+                            airingSchedules(airingAt_greater: $from, airingAt_lesser: $to, sort: TIME) {
                               id
-                              idMal
-                              title {
-                                romaji
-                                english
-                              }
-                              coverImage {
-                                extraLarge
-                                large
-                                medium
-                                color
-                              }
-                              nextAiringEpisode {
+                              airingAt
+                              timeUntilAiring
+                              episode
+                              mediaId
+                              media {
                                 id
-                                airingAt
-                                timeUntilAiring
-                                episode
-                                mediaId
+                                idMal
+                                isAdult
+                                tags {
+                                  name
+                                }
+                                title {
+                                  romaji
+                                  english
+                                }
+                                coverImage {
+                                  extraLarge
+                                  large
+                                  medium
+                                  color
+                                }
                               }
                             }
                           }
                         }
                 """;
+        long now = Instant.now().getEpochSecond();
+        long from = now;
+        long to = now + Duration.ofDays(7).getSeconds();
+
+        Map<Integer, AnimeReleasing> byMedia = new LinkedHashMap<>();
         int nPage = 1;
-        int lastPage = 1;
-        int maxPages = releasingMaxPages;
-        List<AnimeReleasing> releasingAnimes = new ArrayList<>();
-        boolean isFirstRequest = true;
+        boolean hasNextPage;
         do {
-            if (!isFirstRequest) {
+            if (nPage > 1) {
                 sleepBetweenRequests(releasingSleepMs);
             }
-            isFirstRequest = false;
 
             ResponseReleasingAnimesAniListDto response;
             try {
-                response = fetchReleasingPage(query, nPage);
+                response = fetchReleasingPage(query, nPage, from, to);
             } catch (WebClientResponseException e) {
-                log.warn("Giving up fetching releasing animes after {} retries on page {}. Returning {} animes accumulated so far",
-                        maxRetriesPerPage, nPage, releasingAnimes.size(), e);
+                log.warn("Giving up fetching releasing animes on page {}. Returning {} animes accumulated so far",
+                        nPage, byMedia.size(), e);
                 break;
             }
 
@@ -493,22 +499,28 @@ public class AniListClient {
                 log.warn("Stopping pagination of releasing animes: null data received on page {}", nPage);
                 break;
             }
-            lastPage = response.data().page().pageInfo().lastPage();
-            nPage++;
-            releasingAnimes.addAll(response.data().page().media().stream()
-                    .map(aniListAnimeMapper::toAnimeReleasing)
-                    .toList());
-        }
-        while (nPage <= lastPage && nPage <= maxPages);
 
-        return releasingAnimes;
+            var page = response.data().page();
+            if (page.airingSchedules() != null) {
+                for (var schedule : page.airingSchedules()) {
+                    var media = schedule.media();
+                    if (media == null || media.isAdult()) continue;
+                    if (media.tags() != null && media.tags().stream().anyMatch(t -> "Kids".equals(t.name()))) continue;
+                    byMedia.putIfAbsent(media.id(), aniListAnimeMapper.toAnimeReleasing(schedule));
+                }
+            }
+            hasNextPage = page.pageInfo() != null && page.pageInfo().hasNextPage();
+            nPage++;
+        } while (hasNextPage && nPage <= releasingMaxPages);
+
+        return new ArrayList<>(byMedia.values());
     }
 
-    private ResponseReleasingAnimesAniListDto fetchReleasingPage(String query, int page) {
+    private ResponseReleasingAnimesAniListDto fetchReleasingPage(String query, int page, long from, long to) {
         int retries = 0;
         while (true) {
             try {
-                return executeQuery(query, Map.of("page", page, "perPage", 50), ResponseReleasingAnimesAniListDto.class);
+                return executeQuery(query, Map.of("page", page, "perPage", 50, "from", from, "to", to), ResponseReleasingAnimesAniListDto.class);
             } catch (WebClientResponseException e) {
                 if (e.getStatusCode().value() == 429 && retries < maxRetriesPerPage) {
                     retries++;
