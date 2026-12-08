@@ -153,13 +153,14 @@ public class AnimeController {
     @GetMapping("/filtered")
     public ResponseEntity<List<AnimeCardResponse>> getFilteredAnimes(
             @RequestParam @Min(1) @Max(50) int cant,
+            @RequestParam(required = false, defaultValue = "1") @Min(1) int page,
             @RequestParam(required = false) String name,
             @RequestParam(required = false) List<String> tag,
             @RequestParam(required = false) List<String> genre,
             @RequestParam(required = false, defaultValue = "0") int year,
             @RequestParam(required = false) String season,
             @RequestParam(required = false) String status) {
-        List<AnimeCardResponse> dtos = animeService.getFilteredAnimes(cant, name, tag, genre, year, season, status)
+        List<AnimeCardResponse> dtos = animeService.getFilteredAnimes(cant, page, name, tag, genre, year, season, status)
                 .stream()
                 .map(AnimeCardResponse::from)
                 .toList();

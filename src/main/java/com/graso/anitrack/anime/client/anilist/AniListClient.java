@@ -220,6 +220,13 @@ public class AniListClient {
               Page(page: 1, perPage: 50) {
                 media(idMal_in: $idMal_in, type: ANIME) {
             """ + ANIME_MEDIA_FIELDS + """
+                  tags {
+                    name
+                    rank
+                    category
+                    isGeneralSpoiler
+                    isMediaSpoiler
+                  }
                 }
               }
             }
@@ -753,11 +760,11 @@ public class AniListClient {
                 .toList();
     }
 
-    @Cacheable(value = "filteredAnimesCache", key = "{#cant, #name, #tags, #genres, #year, #season, #status}", unless = "#result == null")
-    public List<AnimeCard> findAnimesByFilters(int cant, String name, List<String> tags, List<String> genres, int year, String season, String status) {
+    @Cacheable(value = "filteredAnimesCache", key = "{#cant, #page, #name, #tags, #genres, #year, #season, #status}", unless = "#result == null")
+    public List<AnimeCard> findAnimesByFilters(int cant, int page, String name, List<String> tags, List<String> genres, int year, String season, String status) {
         String query = """
-                             query ($perPage: Int, $genre_in: [String], $tag_in: [String], $season: MediaSeason, $seasonYear: Int, $status: MediaStatus, $search: String) {
-                               Page(perPage: $perPage) {
+                             query ($page: Int, $perPage: Int, $genre_in: [String], $tag_in: [String], $season: MediaSeason, $seasonYear: Int, $status: MediaStatus, $search: String) {
+                               Page(page: $page, perPage: $perPage) {
                                  media(type: ANIME, genre_in: $genre_in, tag_in: $tag_in, season: $season, seasonYear: $seasonYear, status: $status, search: $search, sort: POPULARITY_DESC) {
                                    id
                                    idMal
@@ -778,6 +785,7 @@ public class AniListClient {
 
         Map<String, Object> variables = new HashMap<>();
         variables.put("perPage", cant);
+        variables.put("page", Math.max(page, 1));
 
         if (name != null) {
             variables.put("search", name);

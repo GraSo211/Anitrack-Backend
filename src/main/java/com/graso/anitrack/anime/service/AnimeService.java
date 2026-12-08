@@ -97,7 +97,7 @@ public class AnimeService {
         return aniListClient.findAllGenres();
     }
 
-    public List<AnimeCard> getFilteredAnimes(int cant, String name, List<String> tags, List<String> genres, int year, String season, String status) {
-        return aniListClient.findAnimesByFilters(cant, name, tags, genres, year, season, status);
+    public List<AnimeCard> getFilteredAnimes(int cant, int page, String name, List<String> tags, List<String> genres, int year, String season, String status) {
+        return aniListClient.findAnimesByFilters(cant, page, name, tags, genres, year, season, status);
     }
 }
