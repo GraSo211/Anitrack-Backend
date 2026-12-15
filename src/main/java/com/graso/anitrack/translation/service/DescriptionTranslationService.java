@@ -1,6 +1,7 @@
 package com.graso.anitrack.translation.service;
 
-import com.graso.anitrack.translation.client.DeepLClient;
+import com.graso.anitrack.translation.client.TranslationClient;
+import com.graso.anitrack.translation.client.TranslationProviderException;
 import com.graso.anitrack.translation.model.DescriptionTranslation;
 import com.graso.anitrack.translation.repository.DescriptionTranslationRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -13,7 +14,6 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -36,39 +36,47 @@ import java.util.concurrent.TimeoutException;
 @Service
 public class DescriptionTranslationService {
 
-    /** Tras agotar la cuota (456) o con clave inválida (403) no tiene sentido seguir llamando a DeepL. */
-    private static final Duration PAUSE_ON_QUOTA_OR_AUTH_ERROR = Duration.ofHours(1);
+    /** Con clave inválida no tiene sentido seguir llamando al traductor por un rato. */
+    private static final Duration PAUSE_ON_AUTH_ERROR = Duration.ofHours(1);
+    /**
+     * Cuota agotada (DeepL 456, Azure 403001). Reintentar seguido no sirve: se deja de llamar al
+     * traductor por un día y se sirve el original en inglés como definitivo (no "pendiente"), para
+     * que el frontend no vuelva a consultar. Azure renueva la cuota cada mes y esto la retoma sola.
+     */
+    private static final Duration PAUSE_ON_QUOTA_EXCEEDED = Duration.ofHours(24);
     private static final Duration PAUSE_ON_RATE_LIMIT = Duration.ofMinutes(1);
-    /** DeepL caído o lento (timeout, conexión rechazada): no hacer esperar a cada request mientras dure. */
+    /** Traductor caído o lento (timeout, conexión rechazada): no hacer esperar a cada request mientras dure. */
     private static final Duration PAUSE_ON_UNREACHABLE = Duration.ofSeconds(30);
     /**
      * Cuánto espera el request a una traducción nueva antes de responder con el original.
-     * DeepL suele contestar antes; si no, la traducción sigue en segundo plano y queda guardada.
+     * El traductor suele contestar antes; si no, la traducción sigue en segundo plano y queda guardada.
      */
     private static final Duration INLINE_WAIT = Duration.ofMillis(1500);
 
     private static final Document.OutputSettings NO_PRETTY_PRINT = new Document.OutputSettings().prettyPrint(false);
 
-    private final DeepLClient deepLClient;
+    private final TranslationClient translationClient;
     private final DescriptionTranslationRepository repository;
     private final Executor executor;
     private final Clock clock;
 
-    /** Una sola llamada a DeepL por anime a la vez; los requests simultáneos esperan la misma. */
+    /** Una sola llamada al traductor por anime a la vez; los requests simultáneos esperan la misma. */
     private final ConcurrentHashMap<Integer, CompletableFuture<String>> inFlight = new ConcurrentHashMap<>();
 
     private volatile Instant pausedUntil = Instant.MIN;
+    /** Hasta cuándo se considera agotada la cuota: mientras tanto la traducción no está disponible. */
+    private volatile Instant quotaExceededUntil = Instant.MIN;
 
     @Autowired
-    public DescriptionTranslationService(DeepLClient deepLClient,
+    public DescriptionTranslationService(TranslationClient translationClient,
                                          DescriptionTranslationRepository repository,
                                          @Qualifier("translationExecutor") Executor executor) {
-        this(deepLClient, repository, executor, Clock.systemUTC());
+        this(translationClient, repository, executor, Clock.systemUTC());
     }
 
-    DescriptionTranslationService(DeepLClient deepLClient, DescriptionTranslationRepository repository,
+    DescriptionTranslationService(TranslationClient translationClient, DescriptionTranslationRepository repository,
                                   Executor executor, Clock clock) {
-        this.deepLClient = deepLClient;
+        this.translationClient = translationClient;
         this.repository = repository;
         this.executor = executor;
         this.clock = clock;
@@ -80,11 +88,11 @@ public class DescriptionTranslationService {
      * problema el llamador muestra el original.
      */
     public TranslationResult translate(int animeId, String originalHtml) {
-        if (!deepLClient.isEnabled() || originalHtml == null || originalHtml.isBlank()) {
+        if (!translationClient.isEnabled() || originalHtml == null || originalHtml.isBlank()) {
             return TranslationResult.unavailable();
         }
 
-        String hash = hash(deepLClient.getTargetLang() + "\n" + originalHtml);
+        String hash = hash(translationClient.getTargetLang() + "\n" + originalHtml);
         Optional<DescriptionTranslation> stored = findStored(animeId);
 
         if (stored.isPresent() && stored.get().getSourceHash().equals(hash)) {
@@ -93,6 +101,9 @@ public class DescriptionTranslationService {
 
         // Una traducción guardada de un original anterior no se sirve: no coincidiría con
         // descriptionOriginal ("Ver original" mostraría otro texto).
+        if (isQuotaExceeded()) {
+            return TranslationResult.unavailable();
+        }
         if (clock.instant().isBefore(pausedUntil)) {
             return TranslationResult.pendingResult();
         }
@@ -111,7 +122,10 @@ public class DescriptionTranslationService {
 
         try {
             String translated = future.get(INLINE_WAIT.toMillis(), TimeUnit.MILLISECONDS);
-            return translated != null ? TranslationResult.translated(translated) : TranslationResult.pendingResult();
+            if (translated != null) {
+                return TranslationResult.translated(translated);
+            }
+            return isQuotaExceeded() ? TranslationResult.unavailable() : TranslationResult.pendingResult();
         } catch (TimeoutException | ExecutionException e) {
             return TranslationResult.pendingResult();
         } catch (InterruptedException e) {
@@ -140,18 +154,18 @@ public class DescriptionTranslationService {
         }
     }
 
-    /** Devuelve la traducción, o null si DeepL falló (ya registrado y, si corresponde, pausado). */
+    /** Devuelve la traducción, o null si el traductor falló (ya registrado y, si corresponde, pausado). */
     private String translateAndStore(int animeId, String originalHtml, String hash) {
         String translated;
         try {
-            translated = Jsoup.clean(deepLClient.translateHtml(originalHtml), "", Safelist.basic(), NO_PRETTY_PRINT);
-        } catch (WebClientResponseException e) {
-            handleHttpError(animeId, e);
+            translated = Jsoup.clean(translationClient.translateHtml(originalHtml), "", Safelist.basic(), NO_PRETTY_PRINT);
+        } catch (TranslationProviderException e) {
+            handleProviderError(animeId, e);
             return null;
         } catch (RuntimeException e) {
             if (isUnreachable(e)) {
                 pausedUntil = clock.instant().plus(PAUSE_ON_UNREACHABLE);
-                log.warn("DeepL no responde ({}): se pausan las traducciones por {}", e.toString(), PAUSE_ON_UNREACHABLE);
+                log.warn("El traductor no responde ({}): se pausan las traducciones por {}", e.toString(), PAUSE_ON_UNREACHABLE);
             } else {
                 log.warn("No se pudo traducir la descripción del anime {}: {}", animeId, e.toString());
             }
@@ -160,6 +174,10 @@ public class DescriptionTranslationService {
 
         save(new DescriptionTranslation(animeId, hash, translated, LocalDateTime.now(clock)));
         return translated;
+    }
+
+    private boolean isQuotaExceeded() {
+        return clock.instant().isBefore(quotaExceededUntil);
     }
 
     private static boolean isUnreachable(Throwable e) {
@@ -187,22 +205,27 @@ public class DescriptionTranslationService {
             // Dos instancias tradujeron el mismo anime a la vez: una gana, la traducción es la misma.
             log.debug("No se guardó la traducción del anime {}: {}", translation.getAnimeId(), e.toString());
         } catch (DataAccessException e) {
-            log.warn("No se pudo guardar la traducción del anime {} (se volverá a pedir a DeepL): {}",
+            log.warn("No se pudo guardar la traducción del anime {} (se volverá a pedir al traductor): {}",
                     translation.getAnimeId(), e.toString());
         }
     }
 
-    private void handleHttpError(int animeId, WebClientResponseException e) {
-        int status = e.getStatusCode().value();
-        if (status == 456 || status == 403) {
-            pausedUntil = clock.instant().plus(PAUSE_ON_QUOTA_OR_AUTH_ERROR);
-            log.error("DeepL respondió {} ({}): se pausan las traducciones por {}",
-                    status, status == 456 ? "cuota agotada" : "clave inválida", PAUSE_ON_QUOTA_OR_AUTH_ERROR);
-        } else if (status == 429) {
-            pausedUntil = clock.instant().plus(PAUSE_ON_RATE_LIMIT);
-            log.warn("DeepL respondió 429: se pausan las traducciones por {}", PAUSE_ON_RATE_LIMIT);
-        } else {
-            log.warn("DeepL respondió {} al traducir el anime {}", status, animeId);
+    private void handleProviderError(int animeId, TranslationProviderException e) {
+        switch (e.getReason()) {
+            case QUOTA_EXCEEDED -> {
+                quotaExceededUntil = clock.instant().plus(PAUSE_ON_QUOTA_EXCEEDED);
+                log.error("{}: cuota agotada, se sirve el original en inglés y no se llama al traductor por {}",
+                        e.getMessage(), PAUSE_ON_QUOTA_EXCEEDED);
+            }
+            case INVALID_KEY -> {
+                pausedUntil = clock.instant().plus(PAUSE_ON_AUTH_ERROR);
+                log.error("{}: clave inválida, se pausan las traducciones por {}", e.getMessage(), PAUSE_ON_AUTH_ERROR);
+            }
+            case RATE_LIMITED -> {
+                pausedUntil = clock.instant().plus(PAUSE_ON_RATE_LIMIT);
+                log.warn("{}: demasiadas peticiones, se pausan las traducciones por {}", e.getMessage(), PAUSE_ON_RATE_LIMIT);
+            }
+            default -> log.warn("{} al traducir el anime {}", e.getMessage(), animeId);
         }
     }
 

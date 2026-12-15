@@ -29,6 +29,8 @@ services:
       - 'CLOUDINARY_API_KEY=${CLOUDINARY_API_KEY}'
       - 'CLOUDINARY_API_SECRET=${CLOUDINARY_API_SECRET}'
       - 'DEEPL_API_KEY=${DEEPL_API_KEY}'
+      - 'AZURE_TRANSLATOR_KEY=${AZURE_TRANSLATOR_KEY}'
+      - 'AZURE_TRANSLATOR_REGION=${AZURE_TRANSLATOR_REGION}'
     depends_on:
       postgres:
         condition: service_healthy

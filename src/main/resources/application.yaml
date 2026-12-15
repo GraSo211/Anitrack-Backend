@@ -17,8 +17,17 @@ spring:
       ddl-auto: update
     open-in-view: false
 
+translation:
+  # Mismo valor que deepl.target-lang: forma parte del hash de las traducciones guardadas.
+  target-lang: ${TRANSLATION_TARGET_LANG:ES}
+  azure:
+    # Si hay clave se usa Azure; si no, DeepL. Sin ninguna, se sirve la descripción en inglés.
+    key: ${AZURE_TRANSLATOR_KEY:}
+    # Región del recurso (por ejemplo eastus). Vacía solo si el recurso es "global".
+    region: ${AZURE_TRANSLATOR_REGION:}
+
 deepl:
-  # Vacío = traducción desactivada (se sirve la descripción en inglés).
+  # Vacío = DeepL desactivado.
   api-key: ${DEEPL_API_KEY:}
   target-lang: ${DEEPL_TARGET_LANG:ES}
 

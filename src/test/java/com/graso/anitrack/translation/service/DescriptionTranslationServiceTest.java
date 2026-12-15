@@ -1,6 +1,8 @@
 package com.graso.anitrack.translation.service;
 
-import com.graso.anitrack.translation.client.DeepLClient;
+import com.graso.anitrack.translation.client.TranslationClient;
+import com.graso.anitrack.translation.client.TranslationProviderException;
+import com.graso.anitrack.translation.client.TranslationProviderException.Reason;
 import com.graso.anitrack.translation.model.DescriptionTranslation;
 import com.graso.anitrack.translation.repository.DescriptionTranslationRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -9,7 +11,6 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 import java.net.URI;
 
@@ -31,7 +32,7 @@ class DescriptionTranslationServiceTest {
     private static final int ANIME_ID = 21;
     private static final String ORIGINAL = "A boy <i>wants</i> to be king.<br>";
 
-    private final DeepLClient deepL = mock(DeepLClient.class);
+    private final TranslationClient deepL = mock(TranslationClient.class);
     private final DescriptionTranslationRepository repository = mock(DescriptionTranslationRepository.class);
     private final MutableClock clock = new MutableClock(Instant.parse("2026-12-07T12:00:00Z"));
     /** Corre las traducciones en el mismo hilo para que los tests sean deterministas. */
@@ -170,11 +171,42 @@ class DescriptionTranslationServiceTest {
     }
 
     @Test
-    void pausesAfterQuotaExceededAndResumesLater() {
-        when(deepL.translateHtml(ORIGINAL)).thenThrow(httpError(456));
+    void servesOriginalAsFinalWhenQuotaIsExceeded() {
+        when(deepL.translateHtml(ORIGINAL)).thenThrow(providerError(Reason.QUOTA_EXCEEDED));
 
-        assertThat(service.translate(ANIME_ID, ORIGINAL).translation()).isEmpty();
-        assertThat(service.translate(ANIME_ID, ORIGINAL).translation()).isEmpty();
+        TranslationResult first = service.translate(ANIME_ID, ORIGINAL);
+        TranslationResult second = service.translate(ANIME_ID, ORIGINAL);
+
+        assertThat(first.translation()).isEmpty();
+        assertThat(first.pending()).isFalse();
+        assertThat(second.translation()).isEmpty();
+        assertThat(second.pending()).isFalse();
+        verify(deepL, times(1)).translateHtml(anyString());
+    }
+
+    @Test
+    void stillServesStoredTranslationsWhileQuotaIsExceeded() {
+        when(deepL.translateHtml(ORIGINAL)).thenReturn("Traducido");
+        service.translate(ANIME_ID, ORIGINAL);
+        ArgumentCaptor<DescriptionTranslation> saved = ArgumentCaptor.forClass(DescriptionTranslation.class);
+        verify(repository).save(saved.capture());
+
+        int otherId = 22;
+        when(repository.findById(otherId)).thenReturn(Optional.empty());
+        when(deepL.translateHtml("Other")).thenThrow(providerError(Reason.QUOTA_EXCEEDED));
+        service.translate(otherId, "Other");
+
+        when(repository.findById(ANIME_ID)).thenReturn(Optional.of(saved.getValue()));
+        assertThat(service.translate(ANIME_ID, ORIGINAL).translation()).contains("Traducido");
+    }
+
+    @Test
+    void triesDeepLAgainADayAfterQuotaExceeded() {
+        when(deepL.translateHtml(ORIGINAL)).thenThrow(providerError(Reason.QUOTA_EXCEEDED));
+        service.translate(ANIME_ID, ORIGINAL);
+
+        clock.advance(Duration.ofHours(23));
+        service.translate(ANIME_ID, ORIGINAL);
         verify(deepL, times(1)).translateHtml(anyString());
 
         clock.advance(Duration.ofHours(1).plusSeconds(1));
@@ -187,6 +219,19 @@ class DescriptionTranslationServiceTest {
     }
 
     @Test
+    void pausesAnHourOnInvalidKey() {
+        when(deepL.translateHtml(ORIGINAL)).thenThrow(providerError(Reason.INVALID_KEY));
+
+        assertThat(service.translate(ANIME_ID, ORIGINAL).pending()).isTrue();
+        service.translate(ANIME_ID, ORIGINAL);
+        verify(deepL, times(1)).translateHtml(anyString());
+
+        clock.advance(Duration.ofHours(1).plusSeconds(1));
+        service.translate(ANIME_ID, ORIGINAL);
+        verify(deepL, times(2)).translateHtml(anyString());
+    }
+
+    @Test
     void stillReturnsTranslationWhenSaveFails() {
         when(deepL.translateHtml(ORIGINAL)).thenReturn("Traducido");
         when(repository.save(any())).thenThrow(new org.springframework.dao.DataIntegrityViolationException("dup"));
@@ -194,8 +239,8 @@ class DescriptionTranslationServiceTest {
         assertThat(service.translate(ANIME_ID, ORIGINAL).translation()).contains("Traducido");
     }
 
-    private static WebClientResponseException httpError(int status) {
-        return WebClientResponseException.create(status, "error", HttpHeaders.EMPTY, new byte[0], null);
+    private static TranslationProviderException providerError(Reason reason) {
+        return new TranslationProviderException(reason, 0, "error de prueba");
     }
 
     private static final class MutableClock extends Clock {

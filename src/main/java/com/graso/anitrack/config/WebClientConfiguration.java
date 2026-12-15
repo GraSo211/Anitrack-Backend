@@ -73,6 +73,28 @@ public class WebClientConfiguration {
     }
 
     /**
+     * Azure AI Translator. Un recurso creado en una región (no "global") exige también la región.
+     * Sin clave se crea igual (AzureTranslatorClient queda desactivado y nunca lo usa).
+     */
+    @Bean
+    public WebClient azureTranslatorWebClient(
+            @Value("${translation.azure.endpoint:https://api.cognitive.microsofttranslator.com}") String endpoint,
+            @Value("${translation.azure.key:}") String key,
+            @Value("${translation.azure.region:}") String region) {
+        WebClient.Builder builder = WebClient.builder()
+                .baseUrl(endpoint)
+                .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                .clientConnector(new ReactorClientHttpConnector(createHttpClient()));
+        if (!key.isBlank()) {
+            builder.defaultHeader("Ocp-Apim-Subscription-Key", key);
+        }
+        if (!region.isBlank()) {
+            builder.defaultHeader("Ocp-Apim-Subscription-Region", region);
+        }
+        return builder.build();
+    }
+
+    /**
      * MAL responde 307 cuando su capa anti-abuso redirige; sin esto el body vacío se
      * confunde con una respuesta válida. Convertirlo en excepción permite tratarlo
      * como throttle y reintentar.
