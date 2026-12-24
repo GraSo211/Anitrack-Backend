@@ -40,6 +40,16 @@ public class AnimeController {
         return ResponseEntity.ok(animeService.getStaff(id, page));
     }
 
+    @GetMapping("/{id}/similar")
+    public ResponseEntity<List<AnimeCardResponse>> getSimilarAnimes(
+            @PathVariable int id, @RequestParam(defaultValue = "12") @Min(1) @Max(24) int cant) {
+        List<AnimeCardResponse> dtos = animeService.getSimilarAnimes(id, cant)
+                .stream()
+                .map(AnimeCardResponse::from)
+                .toList();
+        return ResponseEntity.ok(dtos);
+    }
+
     @GetMapping("/mal/{id}")
     public ResponseEntity<AnimeResponse> getAnimeByMalId(@PathVariable int id) {
         return ResponseEntity.ok(withTranslatedDescription(animeService.getByMalId(id)));

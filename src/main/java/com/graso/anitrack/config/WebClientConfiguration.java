@@ -42,6 +42,8 @@ public class WebClientConfiguration {
                 .baseUrl("https://graphql.anilist.co")
                 .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                 .clientConnector(new ReactorClientHttpConnector(createHttpClient()))
+                // las recomendaciones con sus relaciones rondan los 400 KB (límite por defecto: 256 KB)
+                .codecs(codecs -> codecs.defaultCodecs().maxInMemorySize(4 * 1024 * 1024))
                 .build();
     }
 

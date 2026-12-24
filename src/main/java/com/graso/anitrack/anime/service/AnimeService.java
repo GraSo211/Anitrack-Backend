@@ -89,6 +89,10 @@ public class AnimeService {
         return aniListClient.findMostPopularAnimes(cant);
     }
 
+    public List<AnimeCard> getSimilarAnimes(int id, int cant) {
+        return aniListClient.findSimilarAnimes(id).stream().limit(cant).toList();
+    }
+
     public List<Tag> getTags() {
         return aniListClient.findAllTags();
     }

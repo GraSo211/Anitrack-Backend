@@ -33,6 +33,8 @@ public class CacheConfiguration {
 
                 // 1 día
                 buildCache("seasonTrendCache", 1, TimeUnit.DAYS, 1000),
+                buildCache("recommendationsCache", 1, TimeUnit.DAYS, 500),
+                buildCache("similarAnimesCache", 1, TimeUnit.DAYS, 500),
 
                 // 7 días
                 buildCache("topSeasonCache", 7, TimeUnit.DAYS, 100),
