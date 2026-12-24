@@ -2,6 +2,9 @@ package com.graso.anitrack.anime.client.anilist.mapper;
 
 import com.graso.anitrack.anime.client.anilist.dto.*;
 import com.graso.anitrack.anime.model.*;
+import com.graso.anitrack.recommendation.model.RecommendedAnime;
+import com.graso.anitrack.recommendation.model.SeedMedia;
+import com.graso.anitrack.recommendation.service.RecommendationRanker;
 import org.jsoup.Jsoup;
 import org.jsoup.safety.Safelist;
 import org.springframework.stereotype.Component;
@@ -154,6 +157,53 @@ public class AniListAnimeMapper {
                 response.genres(),
                 response.description() != null ? Jsoup.clean(response.description(), Safelist.basic()) : null,
                 response.bannerImage()
+        );
+    }
+
+    public SeedMedia toSeedMedia(ResponseRecommendationsAniListDto.Data.Media response) {
+        return new SeedMedia(response.idMal(), safeList(response.genres()),
+                toRecommendedAnimes(response.recommendations()));
+    }
+
+    /** Descarta recomendaciones sin destino, que no sean anime, para adultos o sin votos positivos. */
+    public List<RecommendedAnime> toRecommendedAnimes(ResponseRecommendationsAniListDto.Data.Recommendations response) {
+        List<ResponseRecommendationsAniListDto.Data.Node> nodes =
+                response != null ? safeList(response.nodes()) : List.of();
+        return nodes.stream()
+                .filter(Objects::nonNull)
+                .filter(node -> node.rating() != null && node.rating() > 0)
+                .filter(node -> isSafeAnime(node.mediaRecommendation()))
+                .map(node -> new RecommendedAnime(node.rating(), toAnimeCard(node.mediaRecommendation()),
+                        relevantPrequelMalIds(node.mediaRecommendation())))
+                .toList();
+    }
+
+    /** Solo se guardan los ids de las precuelas que cuentan; las relaciones no llegan a la caché. */
+    private List<Integer> relevantPrequelMalIds(ResponseRecommendationsAniListDto.Data.Recommended media) {
+        if (media.relations() == null) return List.of();
+        return safeList(media.relations().edges()).stream()
+                .filter(edge -> edge != null && edge.node() != null)
+                .filter(edge -> RecommendationRanker.isRelevantPrequel(edge.relationType(), edge.node().type(),
+                        edge.node().format(), edge.node().startDate(), media.startDate()))
+                .map(edge -> edge.node().idMal())
+                .toList();
+    }
+
+    private boolean isSafeAnime(ResponseRecommendationsAniListDto.Data.Recommended media) {
+        return media != null && "ANIME".equals(media.type()) && !Boolean.TRUE.equals(media.isAdult());
+    }
+
+    private AnimeCard toAnimeCard(ResponseRecommendationsAniListDto.Data.Recommended media) {
+        return new AnimeCard(
+                media.id(),
+                media.idMal(),
+                media.title(),
+                media.coverImage(),
+                media.format(),
+                media.averageScore(),
+                safeList(media.genres()),
+                null,
+                null
         );
     }
 

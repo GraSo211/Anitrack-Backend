@@ -1,0 +1,15 @@
+{"data":{"Page":{"media":[
+  {"id":1,"idMal":1,"genres":["Action","Sci-Fi"],"recommendations":{"nodes":[
+    {"rating":1674,"mediaRecommendation":{"id":205,"idMal":205,"type":"ANIME","isAdult":false,"title":{"romaji":"Samurai Champloo","english":"Samurai Champloo"},"coverImage":{"extraLarge":"xl","large":"l","medium":"m","color":null},"format":"TV","averageScore":84,"genres":["Action"],"startDate":{"year":2004,"month":5,"day":20},"relations":{"edges":[
+      {"relationType":"PREQUEL","node":{"idMal":77,"type":"ANIME","format":"TV","startDate":{"year":2003,"month":null,"day":null}}},
+      {"relationType":"PREQUEL","node":{"idMal":78,"type":"ANIME","format":"OVA","startDate":{"year":2002,"month":1,"day":1}}},
+      {"relationType":"ADAPTATION","node":{"idMal":79,"type":"MANGA","format":"MANGA","startDate":{"year":2001,"month":1,"day":1}}}
+    ]}}},
+    {"rating":500,"mediaRecommendation":null},
+    {"rating":400,"mediaRecommendation":{"id":2,"idMal":2,"type":"MANGA","isAdult":false,"title":{"romaji":"Manga","english":null},"coverImage":null,"format":"MANGA","averageScore":null,"genres":[]}},
+    {"rating":300,"mediaRecommendation":{"id":3,"idMal":3,"type":"ANIME","isAdult":true,"title":{"romaji":"Adult","english":null},"coverImage":null,"format":"OVA","averageScore":null,"genres":[]}},
+    {"rating":0,"mediaRecommendation":{"id":4,"idMal":4,"type":"ANIME","isAdult":false,"title":{"romaji":"Zero","english":null},"coverImage":null,"format":"TV","averageScore":50,"genres":[]}},
+    {"rating":-5,"mediaRecommendation":{"id":5,"idMal":5,"type":"ANIME","isAdult":false,"title":{"romaji":"Negative","english":null},"coverImage":null,"format":"TV","averageScore":50,"genres":[]}},
+    {"rating":10,"mediaRecommendation":{"id":6,"idMal":null,"type":"ANIME","isAdult":false,"title":{"romaji":"No MAL","english":null},"coverImage":null,"format":null,"averageScore":null,"genres":null}}
+  ]}}
+]}}}

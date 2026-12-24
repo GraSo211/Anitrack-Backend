@@ -3,6 +3,8 @@ package com.graso.anitrack.anime.client.anilist;
 import com.graso.anitrack.anime.client.anilist.dto.*;
 import com.graso.anitrack.anime.client.anilist.mapper.AniListAnimeMapper;
 import com.graso.anitrack.anime.model.*;
+import com.graso.anitrack.recommendation.model.RecommendedAnime;
+import com.graso.anitrack.recommendation.model.SeedMedia;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -232,6 +234,79 @@ public class AniListClient {
             }
             """;
 
+    /** Campos de cada nodo de recommendations; los comparten las dos consultas que las piden. */
+    static final String RECOMMENDATION_NODE_FIELDS = """
+            rating
+            mediaRecommendation {
+              id
+              idMal
+              type
+              isAdult
+              title {
+                romaji
+                english
+              }
+              coverImage {
+                extraLarge
+                large
+                medium
+                color
+              }
+              format
+              averageScore
+              genres
+              startDate {
+                year
+                month
+                day
+              }
+              relations {
+                edges {
+                  relationType
+                  node {
+                    idMal
+                    type
+                    format
+                    startDate {
+                      year
+                      month
+                      day
+                    }
+                  }
+                }
+              }
+            }
+            """;
+
+    static final String FETCH_RECOMMENDATIONS_BY_MAL_IDS_QUERY = """
+            query($ids: [Int]) {
+              Page(page: 1, perPage: 25) {
+                media(idMal_in: $ids, type: ANIME) {
+                  id
+                  idMal
+                  genres
+                  recommendations(page: 1, perPage: 10, sort: [RATING_DESC]) {
+                    nodes {
+""" + RECOMMENDATION_NODE_FIELDS + """
+                    }
+                  }
+                }
+              }
+            }
+            """;
+
+    static final String FETCH_SIMILAR_ANIMES_QUERY = """
+            query($id: Int) {
+              Media(id: $id, type: ANIME) {
+                recommendations(page: 1, perPage: 25, sort: [RATING_DESC]) {
+                  nodes {
+            """ + RECOMMENDATION_NODE_FIELDS + """
+                  }
+                }
+              }
+            }
+            """;
+
     static final String FETCH_CHARACTERS_PAGE_QUERY = """
             query($id: Int, $page: Int) {
               Media(id: $id, type: ANIME) {
@@ -340,6 +415,42 @@ public class AniListClient {
         }
         return response.data().page().media().stream()
                 .map(aniListAnimeMapper::toDomain)
+                .toList();
+    }
+
+    /** La clave va ordenada: las mismas semillas en otro orden reutilizan la entrada. */
+    @Cacheable(value = "recommendationsCache", key = "#malIds.stream().sorted().toList()",
+            unless = "#result == null or #result.isEmpty()")
+    public List<SeedMedia> findRecommendationsByMalIds(List<Integer> malIds) {
+        ResponseRecommendationsAniListDto response = executeQuery(
+                FETCH_RECOMMENDATIONS_BY_MAL_IDS_QUERY,
+                Map.of("ids", malIds),
+                ResponseRecommendationsAniListDto.class
+        );
+        if (response == null || response.data() == null || response.data().page() == null
+                || response.data().page().media() == null) {
+            return List.of();
+        }
+        return response.data().page().media().stream()
+                .map(aniListAnimeMapper::toSeedMedia)
+                .toList();
+    }
+
+    /**
+     * Similares a un anime (id de AniList), en el orden de AniList y sin secuelas: al no haber lista
+     * de usuario, cualquier precuela relevante descarta al candidato.
+     */
+    @Cacheable(value = "similarAnimesCache", key = "#id", unless = "#result == null or #result.isEmpty()")
+    public List<AnimeCard> findSimilarAnimes(int id) {
+        ResponseSimilarAniListDto response = executeQuery(
+                FETCH_SIMILAR_ANIMES_QUERY, Map.of("id", id), ResponseSimilarAniListDto.class);
+        if (response == null || response.data() == null || response.data().media() == null) {
+            return List.of();
+        }
+        return aniListAnimeMapper.toRecommendedAnimes(response.data().media().recommendations()).stream()
+                .filter(recommended -> recommended.prequelMalIds().isEmpty())
+                .map(RecommendedAnime::anime)
+                .filter(anime -> anime.id() != id)
                 .toList();
     }
 
