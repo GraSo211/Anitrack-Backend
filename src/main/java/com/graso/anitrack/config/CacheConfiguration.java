@@ -49,6 +49,7 @@ public class CacheConfiguration {
                 buildCache("heroImagesCache", 1, TimeUnit.MINUTES, 50),
 
                 // 5 minutos
+                buildCache("gameIdentityCache", 5, TimeUnit.MINUTES, 1000),
                 buildCache("resolvedUserCache", 5, TimeUnit.MINUTES, 500)
 
         );
