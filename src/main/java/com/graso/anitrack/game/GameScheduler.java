@@ -4,6 +4,7 @@ import com.graso.anitrack.game.catalog.CatalogRefresher;
 import com.graso.anitrack.game.challenge.ChallengeService;
 import com.graso.anitrack.game.material.MaterialService;
 import com.graso.anitrack.game.model.GameType;
+import com.graso.anitrack.game.play.PlayCloser;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -25,6 +26,7 @@ public class GameScheduler {
     private final CatalogRefresher catalogRefresher;
     private final MaterialService materialService;
     private final ChallengeService challengeService;
+    private final PlayCloser playCloser;
     private final GameClock clock;
 
     /** Primer arranque: sin catálogo no hay juegos. */
@@ -54,6 +56,12 @@ public class GameScheduler {
         for (GameType type : GameType.values()) {
             run("reto de " + type, () -> challengeService.getOrCreate(type, tomorrow));
         }
+    }
+
+    /** Después del margen para terminar las partidas del día anterior. */
+    @Scheduled(cron = "0 5 1 * * *", zone = ZONE)
+    public void closePreviousDays() {
+        run("cierre del día", playCloser::closePreviousDays);
     }
 
     private void collectAll() {
