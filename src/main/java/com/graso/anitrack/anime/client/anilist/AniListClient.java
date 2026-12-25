@@ -18,6 +18,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
+import java.util.function.Supplier;
 
 @Component
 @Slf4j
@@ -638,10 +639,15 @@ public class AniListClient {
     }
 
     private ResponseReleasingAnimesAniListDto fetchReleasingPage(String query, int page, long from, long to) {
+        return withRateLimitRetries(page, () -> executeQuery(query,
+                Map.of("page", page, "perPage", 50, "from", from, "to", to), ResponseReleasingAnimesAniListDto.class));
+    }
+
+    private <T> T withRateLimitRetries(int page, Supplier<T> request) {
         int retries = 0;
         while (true) {
             try {
-                return executeQuery(query, Map.of("page", page, "perPage", 50, "from", from, "to", to), ResponseReleasingAnimesAniListDto.class);
+                return request.get();
             } catch (WebClientResponseException e) {
                 if (e.getStatusCode().value() == 429 && retries < maxRetriesPerPage) {
                     retries++;
@@ -933,5 +939,38 @@ public class AniListClient {
                 .stream()
                 .map(aniListAnimeMapper::toAnimeCard)
                 .toList();
+    }
+
+    /** Una página (50) de los animes más populares, para el catálogo de los juegos. */
+    public List<CatalogEntry> findCatalogPage(int page) {
+        String query = """
+                query ($page: Int) {
+                  Page(page: $page, perPage: 50) {
+                    media(type: ANIME, isAdult: false, sort: POPULARITY_DESC) {
+                      id
+                      idMal
+                      title { romaji english }
+                      synonyms
+                      genres
+                      tags { name rank isMediaSpoiler isGeneralSpoiler }
+                      seasonYear
+                      startDate { year }
+                      season
+                      episodes
+                      averageScore
+                      format
+                      source(version: 3)
+                      studios(isMain: true) { nodes { name } }
+                      relations { edges { relationType(version: 2) node { id type } } }
+                    }
+                  }
+                }
+                """;
+        ResponseCatalogAniListDto response = withRateLimitRetries(page,
+                () -> executeQuery(query, Map.of("page", page), ResponseCatalogAniListDto.class));
+        if (response == null || response.data() == null || response.data().page() == null) {
+            return Collections.emptyList();
+        }
+        return response.data().page().media().stream().map(aniListAnimeMapper::toCatalogEntry).toList();
     }
 }
