@@ -41,6 +41,10 @@ application:
   in-production: ${IN_PRODUCTION}
 
 anitrack:
+  games:
+    # false apaga las tareas programadas (catálogo, material y retos)
+    enabled: ${GAMES_ENABLED:true}
+    zone: ${GAMES_ZONE:America/Argentina/Buenos_Aires}
   admin:
     root-username: ${ADMIN_ROOT_USERNAME:graso}
   anilist:

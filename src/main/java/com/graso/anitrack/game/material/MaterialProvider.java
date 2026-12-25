@@ -1,0 +1,31 @@
+package com.graso.anitrack.game.material;
+
+import com.graso.anitrack.game.model.*;
+
+import java.util.List;
+import java.util.Optional;
+
+/** De dónde sale el material de un juego y cómo se arma con él una ronda. */
+public interface MaterialProvider {
+
+    /** @param difficulty {@code null}: cualquiera de los animes que pueden salir en un reto */
+    record RoundPlan(Difficulty difficulty, int materials) {
+    }
+
+    GameType type();
+
+    MaterialStatus initialStatus();
+
+    /** Busca material para ese anime; vacío si no lo hay. Puede usar la red. */
+    Optional<String> findPayload(CatalogAnime anime);
+
+    /** Si se puede usar sin que nadie lo haya revisado. */
+    boolean safeForAutomatic(String payload);
+
+    /** Si sus archivos cargan en este momento. */
+    boolean isUsable(String payload);
+
+    List<RoundPlan> plan();
+
+    String roundPayload(List<GameMaterial> materials);
+}

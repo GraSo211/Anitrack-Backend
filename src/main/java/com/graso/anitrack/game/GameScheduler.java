@@ -1,0 +1,72 @@
+package com.graso.anitrack.game;
+
+import com.graso.anitrack.game.catalog.CatalogRefresher;
+import com.graso.anitrack.game.challenge.ChallengeService;
+import com.graso.anitrack.game.material.MaterialService;
+import com.graso.anitrack.game.model.GameType;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+import java.time.LocalDate;
+
+@Component
+@Slf4j
+@RequiredArgsConstructor
+@ConditionalOnProperty(name = "anitrack.games.enabled", havingValue = "true", matchIfMissing = true)
+public class GameScheduler {
+
+    private static final String ZONE = "${anitrack.games.zone:America/Argentina/Buenos_Aires}";
+    private static final int DAILY_MATERIAL = 40;
+    private static final long MATERIAL_PAUSE_MS = 1000;
+
+    private final CatalogRefresher catalogRefresher;
+    private final MaterialService materialService;
+    private final ChallengeService challengeService;
+    private final GameClock clock;
+
+    /** Primer arranque: sin catálogo no hay juegos. */
+    @Scheduled(initialDelay = 5_000, fixedDelay = 3_600_000)
+    public void fillEmptyCatalog() {
+        run("carga inicial del catálogo", () -> {
+            if (catalogRefresher.isEmpty()) {
+                catalogRefresher.refresh();
+                collectAll();
+            }
+        });
+    }
+
+    @Scheduled(cron = "0 0 4 * * MON", zone = ZONE)
+    public void refreshCatalog() {
+        run("actualización del catálogo", catalogRefresher::refresh);
+    }
+
+    @Scheduled(cron = "0 0 5 * * *", zone = ZONE)
+    public void collectMaterial() {
+        collectAll();
+    }
+
+    @Scheduled(cron = "0 0 18 * * *", zone = ZONE)
+    public void prepareTomorrow() {
+        LocalDate tomorrow = clock.today().plusDays(1);
+        for (GameType type : GameType.values()) {
+            run("reto de " + type, () -> challengeService.getOrCreate(type, tomorrow));
+        }
+    }
+
+    private void collectAll() {
+        for (GameType type : GameType.values()) {
+            run("material de " + type, () -> materialService.collect(type, DAILY_MATERIAL, MATERIAL_PAUSE_MS));
+        }
+    }
+
+    private static void run(String task, Runnable action) {
+        try {
+            action.run();
+        } catch (RuntimeException e) {
+            log.error("Falló la tarea de juegos: {}", task, e);
+        }
+    }
+}

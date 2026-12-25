@@ -70,6 +70,7 @@ public abstract class GameIntegrationTest {
     @Autowired protected GamePlayerRepository playerRepository;
     @Autowired protected DailyChallengeRepository challengeRepository;
     @Autowired protected GamePlayRepository playRepository;
+    @Autowired protected GameMaterialRepository materialRepository;
     @Autowired protected JdbcTemplate jdbc;
     @Autowired protected CacheManager cacheManager;
     @MockitoBean protected AniListClient aniListClient;
@@ -80,7 +81,7 @@ public abstract class GameIntegrationTest {
         clock.now = NOON;
         cacheManager.getCacheNames().forEach(name -> cacheManager.getCache(name).clear());
         for (String table : List.of("game_attempt", "game_play", "game_challenge_round", "game_daily_challenge",
-                "game_player", "game_catalog_anime")) {
+                "game_player", "game_catalog_anime", "game_material")) {
             jdbc.execute("delete from " + table);
         }
         catalogService.invalidate();
