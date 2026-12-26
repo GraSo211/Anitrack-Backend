@@ -35,6 +35,8 @@ public class SecurityConfig {
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/users/random").permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/users/*").permitAll()
                         .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/admin/hero-images").permitAll()
+                        // las apps de calendario piden el archivo sin sesión
+                        .requestMatchers("/api/v1/calendar/*").permitAll()
                         // también los POST: se puede jugar sin sesión
                         .requestMatchers("/api/v1/games/**").permitAll()
                         .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll()
