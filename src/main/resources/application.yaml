@@ -12,6 +12,11 @@ spring:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/anitrack-db}
     username: ${SPRING_DATASOURCE_USERNAME:postgres}
     password: ${SPRING_DATASOURCE_PASSWORD:postgres}
+    hikari:
+      data-source-properties:
+        # 0 = sin consultas preparadas en el servidor: detrás de un pooler en modo transacción
+        # (Supabase, PgBouncer) chocan con "prepared statement already exists"
+        prepareThreshold: 0
   jpa:
     hibernate:
       ddl-auto: update
