@@ -24,6 +24,11 @@ public interface MaterialProvider {
     /** Busca material para ese anime; vacío si no lo hay. Puede usar la red. */
     Optional<String> findPayload(CatalogAnime anime);
 
+    /** Todo el material distinto que ofrece ese anime. */
+    default List<String> findPayloads(CatalogAnime anime) {
+        return findPayload(anime).stream().toList();
+    }
+
     /** Si se puede usar sin que nadie lo haya revisado. */
     boolean safeForAutomatic(String payload);
 

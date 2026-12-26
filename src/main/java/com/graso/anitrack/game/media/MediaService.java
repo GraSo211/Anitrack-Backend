@@ -17,10 +17,12 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.HexFormat;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /** Descarga los archivos de los retos y los entrega sin revelar de dónde salen. */
 @Service
@@ -32,8 +34,9 @@ public class MediaService {
     private static final Set<String> HOST_SUFFIXES = Set.of(".ak.crunchyroll.com");
     private static final long CACHE_BYTES = 50L * 1024 * 1024;
     private static final long SONGS_BYTES = 20L * 1024 * 1024;
+    private static final Pattern TOKEN = Pattern.compile("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}");
     private static final int FAILURES_TO_VOID = 3;
-    private static final Duration BETWEEN_FAILURES = Duration.ofSeconds(30);
+    private static final Duration BETWEEN_FAILURES = Duration.ofMinutes(5);
 
     private record Failures(int count, Instant last) {
     }
@@ -78,10 +81,18 @@ public class MediaService {
             Media media = fetch(token);
             failures.invalidate(token);
             return media;
+        } catch (MediaProcessingException e) {
+            throw e; // problema de este servidor, no del archivo: no anula nada
         } catch (MediaUnavailableException e) {
             registerFailure(token);
             throw e;
         }
+    }
+
+    /** Deja descargados los archivos de unas rondas: así una caída del origen durante el día no afecta a nadie. */
+    public void warm(Collection<String> payloads) {
+        payloads.stream().flatMap(p -> TOKEN.matcher(p).results()).map(m -> UUID.fromString(m.group())).distinct()
+                .filter(token -> cache.getIfPresent(token) == null).forEach(this::isReachable);
     }
 
     /** Para elegir material: solo comprueba, no cuenta como falla. */

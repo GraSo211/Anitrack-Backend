@@ -78,8 +78,17 @@ public class ChallengeService {
         // las franquicias del día incluyen la de esta ronda: así no vuelve a salir lo mismo
         SelectedRound replacement = selector.selectOne(provider, provider.plan().get(round.getPosition()),
                         challenge.getDay(), franchisesUsedOn(challenge.getDay()))
-                .orElseThrow(() -> new IllegalStateException("No hay otro material disponible"));
+                .orElseThrow(() -> new IllegalStateException("Sale en el reto de mañana y no hay otro para cambiarlo: aprobá más material primero"));
         transactionTemplate.executeWithoutResult(status -> storeReplacement(challenge, round, replacement));
+    }
+
+    /** @return si había alguna ronda por cambiar en los retos que todavía no se pueden jugar */
+    public synchronized boolean replaceUpcomingRoundsUsing(UUID materialId) {
+        List<UUID> rounds = challengeRepository.findByDay(clock.today().plusDays(1)).stream()
+                .flatMap(c -> c.getRounds().stream()).filter(r -> r.materials().contains(materialId))
+                .map(ChallengeRound::getId).toList();
+        rounds.forEach(this::replaceRound);
+        return !rounds.isEmpty();
     }
 
     private void storeReplacement(DailyChallenge challenge, ChallengeRound round, SelectedRound replacement) {

@@ -974,25 +974,25 @@ public class AniListClient {
         return response.data().page().media().stream().map(aniListAnimeMapper::toCatalogEntry).toList();
     }
 
-    /** El personaje con más favoritos de un anime. */
-    public Optional<FavouriteCharacter> findFavouriteCharacter(int animeId) {
+    /** Los personajes con más favoritos de un anime, de mayor a menor. */
+    public List<FavouriteCharacter> findFavouriteCharacters(int animeId, int count) {
         String query = """
-                query ($id: Int) {
+                query ($id: Int, $count: Int) {
                   Media(id: $id, type: ANIME) {
-                    characters(sort: FAVOURITES_DESC, perPage: 1) {
+                    characters(sort: FAVOURITES_DESC, perPage: $count) {
                       nodes { name { full native alternative } image { large } }
                     }
                   }
                 }
                 """;
-        var response = withRateLimitRetries(1, () -> executeQuery(query, Map.of("id", animeId), ResponseGameCharacterAniListDto.class));
+        var response = withRateLimitRetries(1, () -> executeQuery(query, Map.of("id", animeId, "count", count), ResponseGameCharacterAniListDto.class));
         return Optional.ofNullable(response).map(ResponseGameCharacterAniListDto::data).map(d -> d.media())
-                .map(m -> m.characters()).map(c -> c.nodes()).filter(nodes -> !nodes.isEmpty()).map(nodes -> nodes.get(0))
+                .map(m -> m.characters()).map(c -> c.nodes()).stream().flatMap(List::stream)
                 .filter(n -> n.name() != null && n.name().full() != null && n.image() != null && n.image().large() != null)
                 .map(n -> new FavouriteCharacter(n.name().full(), java.util.stream.Stream.concat(
                                 java.util.stream.Stream.ofNullable(n.name().nativeName()),
                                 n.name().alternative() == null ? java.util.stream.Stream.empty() : n.name().alternative().stream())
-                        .filter(name -> name != null && !name.isBlank()).toList(), n.image().large()));
+                        .filter(name -> name != null && !name.isBlank()).toList(), n.image().large())).toList();
     }
 
     /** Capturas de los episodios disponibles en streaming; vacío si el anime no tiene. */

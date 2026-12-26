@@ -3,7 +3,10 @@ package com.graso.anitrack.game;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import com.graso.anitrack.game.model.GameRules;
+
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -30,6 +33,11 @@ public class GameClock {
 
     public Instant nextReset() {
         return startOf(today().plusDays(1));
+    }
+
+    /** Después de medianoche todavía se pueden terminar las partidas de ayer. */
+    public boolean isGracePeriod() {
+        return !now().isAfter(startOf(today()).plus(Duration.ofMinutes(GameRules.GRACE_MINUTES)));
     }
 
     public Instant startOf(LocalDate day) {

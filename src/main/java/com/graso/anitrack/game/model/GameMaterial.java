@@ -8,11 +8,11 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDate;
 import java.util.UUID;
 
-/** Material de un anime para un juego, a la espera de revisión o ya revisado. */
+/** Material de un anime para un juego (puede haber varios, uno por {@code variant}), a la espera de revisión o ya revisado. */
 @Getter
 @Entity
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-@Table(name = "game_material", uniqueConstraints = @UniqueConstraint(columnNames = {"game_type", "anilist_id"}))
+@Table(name = "game_material", uniqueConstraints = @UniqueConstraint(columnNames = {"game_type", "anilist_id", "variant"}))
 public class GameMaterial {
 
     @Id
@@ -22,6 +22,8 @@ public class GameMaterial {
     private GameType gameType;
     @Column(name = "anilist_id", nullable = false)
     private int anilistId;
+    @Column(nullable = false)
+    private int variant;
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, columnDefinition = "varchar(20)")
     private MaterialStatus status;
@@ -30,7 +32,12 @@ public class GameMaterial {
     private LocalDate lastUsedOn;
 
     public GameMaterial(GameType gameType, int anilistId, MaterialStatus status, String payload) {
+        this(gameType, anilistId, 0, status, payload);
+    }
+
+    public GameMaterial(GameType gameType, int anilistId, int variant, MaterialStatus status, String payload) {
         this.id = UUID.randomUUID();
+        this.variant = variant;
         this.gameType = gameType;
         this.anilistId = anilistId;
         this.status = status;

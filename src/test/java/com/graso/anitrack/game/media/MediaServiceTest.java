@@ -124,14 +124,37 @@ class MediaServiceTest extends GameIntegrationTest {
 
         status = HttpStatus.NOT_FOUND;
         for (int i = 0; i < 5; i++) fail(token);           // todas juntas: cuentan como una
-        clock.now = clock.now.plusSeconds(31);
+        clock.now = clock.now.plusSeconds(301);
         fail(token);
         assertThat(rounds().get(0).isVoided()).isFalse();
-        clock.now = clock.now.plusSeconds(31);
+        clock.now = clock.now.plusSeconds(301);
         fail(token);
 
         assertThat(rounds()).extracting(ChallengeRound::isVoided).containsExactly(true, false);
         assertThat(playRepository.findById(play.getId()).orElseThrow().getScore()).isEqualTo(2_500);
+    }
+
+    /** Un servidor saturado no debe regalar la ronda a todos. */
+    @Test
+    void localProblemsNeverVoidARound() {
+        contentType = "audio/ogg";
+        when(clipper.clip(any(), anyInt())).thenThrow(new MediaProcessingException("Demasiados recortes a la vez"));
+        UUID token = service.registerClip("https://a.animethemes.moe/OP1.ogg", 3);
+        challenge(GameType.CHARACTERS, TODAY, GameJson.write(new CharactersEngine.Payload(
+                List.of(new CharactersEngine.Item("A", List.of(), 1, token)))));
+        for (int i = 0; i < 4; i++) {
+            fail(token);
+            clock.now = clock.now.plusSeconds(301);
+        }
+        assertThat(rounds().get(0).isVoided()).isFalse();
+    }
+
+    @Test
+    void warmedFilesSurviveAnOutage() {
+        UUID token = service.register(URL, MediaKind.IMAGE);
+        service.warm(List.of("{\"animeId\":1}", "{\"media\":\"" + token + "\"}"));
+        status = HttpStatus.SERVICE_UNAVAILABLE;
+        assertThat(service.load(token).bytes()).containsExactly(1, 2, 3);
     }
 
     private void fail(UUID token) {

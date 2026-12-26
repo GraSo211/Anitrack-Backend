@@ -3,8 +3,11 @@ package com.graso.anitrack.game;
 import com.graso.anitrack.game.catalog.CatalogRefresher;
 import com.graso.anitrack.game.challenge.ChallengeService;
 import com.graso.anitrack.game.material.MaterialService;
+import com.graso.anitrack.game.media.MediaService;
+import com.graso.anitrack.game.model.ChallengeRound;
 import com.graso.anitrack.game.model.GameType;
 import com.graso.anitrack.game.play.PlayCloser;
+import com.graso.anitrack.game.repository.DailyChallengeRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -27,6 +30,8 @@ public class GameScheduler {
     private final MaterialService materialService;
     private final ChallengeService challengeService;
     private final PlayCloser playCloser;
+    private final MediaService mediaService;
+    private final DailyChallengeRepository challengeRepository;
     private final GameClock clock;
 
     /** Primer arranque: sin catálogo no hay juegos. Deja armados los retos de hoy para que nadie espere. */
@@ -39,6 +44,8 @@ public class GameScheduler {
             }
         });
         prepare(clock.today());
+        run("archivos de hoy", () -> mediaService.warm(challengeRepository.findByDay(clock.today()).stream()
+                .flatMap(c -> c.getRounds().stream()).map(ChallengeRound::getPayload).toList()));
     }
 
     @Scheduled(cron = "0 0 4 * * MON", zone = ZONE)

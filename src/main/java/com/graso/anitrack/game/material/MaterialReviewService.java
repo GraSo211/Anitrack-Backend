@@ -2,12 +2,12 @@ package com.graso.anitrack.game.material;
 
 import com.graso.anitrack.game.GameClock;
 import com.graso.anitrack.game.catalog.CatalogService;
+import com.graso.anitrack.game.challenge.ChallengeService;
 import com.graso.anitrack.game.material.MaterialProvider.RoundPlan;
 import com.graso.anitrack.game.model.*;
 import com.graso.anitrack.game.repository.GameMaterialRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.*;
@@ -27,6 +27,7 @@ public class MaterialReviewService {
 
     private final GameMaterialRepository repository;
     private final MaterialService materialService;
+    private final ChallengeService challengeService;
     private final CatalogService catalog;
     private final GameClock clock;
 
@@ -48,9 +49,22 @@ public class MaterialReviewService {
         return new Page(ordered.size(), ordered.stream().skip((long) page * PAGE_SIZE).limit(PAGE_SIZE).toList());
     }
 
-    @Transactional
+    /**
+     * Al descartar algo que ya estaba elegido para mañana, primero se cambia esa ronda.
+     *
+     * @throws IllegalStateException si no hay con qué cambiarla; el material queda como estaba
+     */
     public void changeStatus(UUID id, MaterialStatus status) {
-        repository.findById(id).orElseThrow(() -> new IllegalArgumentException("Ese material no existe")).changeStatus(status);
+        GameMaterial material = find(id);
+        if (status == MaterialStatus.DISCARDED && challengeService.replaceUpcomingRoundsUsing(id)) {
+            material = find(id); // el cambio de ronda lo modificó
+        }
+        material.changeStatus(status);
+        repository.save(material);
+    }
+
+    private GameMaterial find(UUID id) {
+        return repository.findById(id).orElseThrow(() -> new IllegalArgumentException("Ese material no existe"));
     }
 
     /** Días que alcanza lo aprobado sin repetir, según la dificultad más escasa. */
