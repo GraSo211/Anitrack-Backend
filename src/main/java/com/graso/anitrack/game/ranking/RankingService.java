@@ -85,4 +85,24 @@ public class RankingService {
         }
         return streak;
     }
+
+    /** La racha más larga entre dos días. Como en {@link #streak}, un día sin juegos no la corta. */
+    public int bestStreak(GamePlayer player, LocalDate from, LocalDate to) {
+        List<Boolean> days = jdbc.query("""
+                select c.challenge_day, max(case when g.finished = true then 1 else 0 end) as played
+                from game_daily_challenge c
+                left join game_play g on g.challenge_id = c.id and g.player_id = ?
+                where c.challenge_day between ? and ?
+                  and (g.finished = true or exists (select 1 from game_challenge_round r where r.challenge_id = c.id))
+                group by c.challenge_day
+                order by c.challenge_day
+                """, (row, i) -> row.getInt("played") == 1, player.getId(), from, to);
+        int best = 0;
+        int current = 0;
+        for (boolean played : days) {
+            current = played ? current + 1 : 0;
+            best = Math.max(best, current);
+        }
+        return best;
+    }
 }
