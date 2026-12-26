@@ -2,6 +2,7 @@ package com.graso.anitrack.game;
 
 import com.graso.anitrack.anime.client.anilist.AniListClient;
 import com.graso.anitrack.game.catalog.CatalogService;
+import com.graso.anitrack.game.material.AnimeThemesClient;
 import com.graso.anitrack.game.model.*;
 import com.graso.anitrack.game.repository.*;
 import com.graso.anitrack.user.client.myanimelist.MyAnimeListUserClient;
@@ -75,6 +76,7 @@ public abstract class GameIntegrationTest {
     @Autowired protected CacheManager cacheManager;
     @Autowired protected GameClock gameClock;
     @MockitoBean protected AniListClient aniListClient;
+    @MockitoBean protected AnimeThemesClient animeThemesClient;
     @MockitoBean protected MyAnimeListUserClient malUserClient;
 
     @BeforeEach

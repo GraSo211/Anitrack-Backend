@@ -39,7 +39,7 @@ public class AnidleMaterialProvider implements MaterialProvider {
 
     @Override
     public Preview preview(String payload) {
-        return new Preview(null, List.of());
+        return new Preview(null, List.of(), null);
     }
 
     @Override

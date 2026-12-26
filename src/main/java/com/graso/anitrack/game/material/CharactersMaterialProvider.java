@@ -54,7 +54,7 @@ public class CharactersMaterialProvider implements MaterialProvider {
     @Override
     public Preview preview(String payload) {
         Item item = GameJson.read(payload, Item.class);
-        return new Preview(item.name(), List.of(item.media()));
+        return new Preview(item.name(), List.of(item.media()), null);
     }
 
     @Override

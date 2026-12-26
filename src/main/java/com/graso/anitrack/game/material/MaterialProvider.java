@@ -14,7 +14,7 @@ public interface MaterialProvider {
     }
 
     /** Lo que ve el admin para decidir. */
-    record Preview(String label, List<UUID> images) {
+    record Preview(String label, List<UUID> images, UUID audio) {
     }
 
     GameType type();

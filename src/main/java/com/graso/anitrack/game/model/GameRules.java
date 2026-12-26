@@ -14,6 +14,8 @@ public final class GameRules {
 
     /** Lo que vale una ronda de Escena u Openings según cuántas pistas se vieron. */
     public static final List<Integer> LEVEL_POINTS = List.of(2_000, 1_500, 1_000, 500);
+    /** Segundos de opening que se escuchan en cada nivel. */
+    public static final List<Integer> CLIP_SECONDS = List.of(3, 8, 15, 30);
     public static final List<Difficulty> LEVEL_ROUNDS = List.of(
             Difficulty.EASY, Difficulty.EASY, Difficulty.MEDIUM, Difficulty.MEDIUM, Difficulty.HARD);
 

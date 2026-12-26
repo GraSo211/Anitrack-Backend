@@ -22,6 +22,9 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.*;
 
 class MediaServiceTest extends GameIntegrationTest {
 
@@ -34,6 +37,7 @@ class MediaServiceTest extends GameIntegrationTest {
     private byte[] body;
     private int requests;
     private MediaService service;
+    private final AudioClipper clipper = mock(AudioClipper.class);
 
     @BeforeEach
     void setUp() {
@@ -50,7 +54,7 @@ class MediaServiceTest extends GameIntegrationTest {
                             .header("Content-Type", contentType).header("Location", "https://evil.test/x").header("X-Origin", "secreto")
                             .body(Flux.just(new DefaultDataBufferFactory().wrap(body))).build());
                 }).build();
-        service = new MediaService(client, assets, voider, gameClock);
+        service = new MediaService(client, assets, voider, gameClock, clipper);
     }
 
     @Test
@@ -68,7 +72,7 @@ class MediaServiceTest extends GameIntegrationTest {
             assertThatThrownBy(() -> service.register(url, MediaKind.IMAGE)).as(url).isInstanceOf(IllegalArgumentException.class);
         }
         service.register("https://img1.ak.crunchyroll.com/i/spire1-tmb/a.jpg", MediaKind.IMAGE);
-        service.register("https://audio-ssl.itunes.apple.com/a.m4a", MediaKind.AUDIO);
+        service.register("https://a.animethemes.moe/a.ogg", MediaKind.AUDIO);
     }
 
     @Test
@@ -86,6 +90,20 @@ class MediaServiceTest extends GameIntegrationTest {
         assertThat(service.isReachable(token)).isFalse();
         body = new byte[]{1};
         assertThat(service.isReachable(token)).isTrue();
+    }
+
+    @Test
+    void clipsOfTheSameSongShareTheDownload() {
+        contentType = "audio/ogg";
+        String url = "https://a.animethemes.moe/OP1.ogg";
+        when(clipper.clip(any(), anyInt())).thenAnswer(i -> new byte[]{((Integer) i.getArgument(1)).byteValue()});
+        UUID three = service.registerClip(url, 3);
+        UUID eight = service.registerClip(url, 8);
+        assertThat(service.load(three)).returns("audio/mpeg", Media::contentType);
+        assertThat(service.load(three).bytes()).containsExactly(3);
+        assertThat(service.load(eight).bytes()).containsExactly(8);
+        assertThat(requests).isEqualTo(1);
+        verify(clipper, times(2)).clip(any(), anyInt());
     }
 
     @Test

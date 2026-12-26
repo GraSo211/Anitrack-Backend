@@ -4,7 +4,7 @@ import java.util.Set;
 
 public enum MediaKind {
     IMAGE(Set.of("image/jpeg", "image/png", "image/webp")),
-    AUDIO(Set.of("audio/mp4", "audio/x-m4a", "audio/m4a", "audio/x-m4p", "audio/aac", "audio/mpeg", "video/mp4"));
+    AUDIO(Set.of("audio/ogg", "application/ogg"));
 
     private final Set<String> contentTypes;
 

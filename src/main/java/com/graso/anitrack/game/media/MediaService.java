@@ -28,9 +28,10 @@ public class MediaService {
 
     public static final int MAX_BYTES = 5 * 1024 * 1024;
 
-    private static final Set<String> HOSTS = Set.of("s4.anilist.co");
-    private static final Set<String> HOST_SUFFIXES = Set.of(".ak.crunchyroll.com", ".itunes.apple.com");
+    private static final Set<String> HOSTS = Set.of("s4.anilist.co", "a.animethemes.moe");
+    private static final Set<String> HOST_SUFFIXES = Set.of(".ak.crunchyroll.com");
     private static final long CACHE_BYTES = 50L * 1024 * 1024;
+    private static final long SONGS_BYTES = 20L * 1024 * 1024;
     private static final int FAILURES_TO_VOID = 3;
     private static final Duration BETWEEN_FAILURES = Duration.ofSeconds(30);
 
@@ -41,22 +42,34 @@ public class MediaService {
     private final MediaAssetRepository repository;
     private final RoundVoider roundVoider;
     private final GameClock clock;
+    private final AudioClipper clipper;
     private final Cache<UUID, Media> cache = Caffeine.newBuilder()
             .maximumWeight(CACHE_BYTES).weigher((UUID token, Media media) -> media.bytes().length)
             .expireAfterAccess(Duration.ofDays(1)).build();
+    /** Canciones enteras, por poco tiempo: los recortes de una misma canción se piden seguidos. */
+    private final Cache<String, Media> songs = Caffeine.newBuilder()
+            .maximumWeight(SONGS_BYTES).weigher((String url, Media media) -> media.bytes().length)
+            .expireAfterWrite(Duration.ofMinutes(5)).build();
     private final Cache<UUID, Failures> failures = Caffeine.newBuilder().expireAfterWrite(Duration.ofMinutes(30)).build();
 
     public MediaService(@Qualifier("gameMediaWebClient") WebClient webClient, MediaAssetRepository repository,
-                        RoundVoider roundVoider, GameClock clock) {
+                        RoundVoider roundVoider, GameClock clock, AudioClipper clipper) {
         this.webClient = webClient;
         this.repository = repository;
         this.roundVoider = roundVoider;
         this.clock = clock;
+        this.clipper = clipper;
     }
 
     public UUID register(String sourceUrl, MediaKind kind) {
         requireKnownHost(sourceUrl);
         return repository.save(new MediaAsset(sourceUrl, kind, null)).getToken();
+    }
+
+    /** Los primeros segundos de una canción; la canción entera nunca se entrega. */
+    public UUID registerClip(String sourceUrl, int seconds) {
+        requireKnownHost(sourceUrl);
+        return repository.save(new MediaAsset(sourceUrl, MediaKind.AUDIO, seconds)).getToken();
     }
 
     /** Para un jugador: si el archivo falla varias veces separadas, su ronda se anula. */
@@ -94,7 +107,15 @@ public class MediaService {
 
     private Media fetch(UUID token) {
         // get() de Caffeine: varios jugadores a la vez provocan una sola descarga
-        return cache.get(token, t -> download(repository.findById(t).orElseThrow(MediaNotFoundException::new)));
+        return cache.get(token, t -> produce(repository.findById(t).orElseThrow(MediaNotFoundException::new)));
+    }
+
+    private Media produce(MediaAsset asset) {
+        if (asset.getClipSeconds() == null) {
+            return download(asset);
+        }
+        Media song = songs.get(asset.getSourceUrl(), url -> download(asset));
+        return new Media(clipper.clip(song.bytes(), asset.getClipSeconds()), "audio/mpeg");
     }
 
     private Media download(MediaAsset asset) {

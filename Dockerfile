@@ -22,6 +22,9 @@ RUN ./mvnw clean package -DskipTests
 # STAGE 2: Run app
 FROM eclipse-temurin:21-jre
 
+# ffmpeg recorta los openings de los juegos
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
+
 # set working directory
 WORKDIR /app
 

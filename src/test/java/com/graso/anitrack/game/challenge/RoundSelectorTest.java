@@ -38,7 +38,7 @@ class RoundSelectorTest {
         public Optional<String> findPayload(CatalogAnime anime) { return Optional.empty(); }
         public boolean safeForAutomatic(String payload) { return !unsafe.contains(Integer.valueOf(payload)); }
         public boolean isUsable(String payload) { return !broken.contains(Integer.valueOf(payload)); }
-        public Preview preview(String payload) { return new Preview(null, List.of()); }
+        public Preview preview(String payload) { return new Preview(null, List.of(), null); }
         public List<RoundPlan> plan() { return plan; }
         public String roundPayload(List<GameMaterial> materials) {
             return String.join("+", materials.stream().map(GameMaterial::getPayload).toList());

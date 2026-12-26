@@ -48,6 +48,14 @@ public class WebClientConfiguration {
                 .build();
     }
 
+    @Bean
+    public WebClient animeThemesWebClient() {
+        return WebClient.builder()
+                .baseUrl("https://graphql.animethemes.moe/")
+                .clientConnector(new ReactorClientHttpConnector(createHttpClient()))
+                .build();
+    }
+
     /** Imágenes y audio de los juegos. No sigue redirecciones y corta los archivos demasiado grandes. */
     @Bean
     public WebClient gameMediaWebClient() {

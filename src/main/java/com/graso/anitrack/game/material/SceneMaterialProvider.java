@@ -68,7 +68,7 @@ public class SceneMaterialProvider implements MaterialProvider {
 
     @Override
     public Preview preview(String payload) {
-        return new Preview(null, frames(payload));
+        return new Preview(null, frames(payload), null);
     }
 
     @Override
