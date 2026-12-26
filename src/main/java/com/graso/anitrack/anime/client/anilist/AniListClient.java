@@ -973,4 +973,25 @@ public class AniListClient {
         }
         return response.data().page().media().stream().map(aniListAnimeMapper::toCatalogEntry).toList();
     }
+
+    /** El personaje con más favoritos de un anime. */
+    public Optional<FavouriteCharacter> findFavouriteCharacter(int animeId) {
+        String query = """
+                query ($id: Int) {
+                  Media(id: $id, type: ANIME) {
+                    characters(sort: FAVOURITES_DESC, perPage: 1) {
+                      nodes { name { full native alternative } image { large } }
+                    }
+                  }
+                }
+                """;
+        var response = withRateLimitRetries(1, () -> executeQuery(query, Map.of("id", animeId), ResponseGameCharacterAniListDto.class));
+        return Optional.ofNullable(response).map(ResponseGameCharacterAniListDto::data).map(d -> d.media())
+                .map(m -> m.characters()).map(c -> c.nodes()).filter(nodes -> !nodes.isEmpty()).map(nodes -> nodes.get(0))
+                .filter(n -> n.name() != null && n.name().full() != null && n.image() != null && n.image().large() != null)
+                .map(n -> new FavouriteCharacter(n.name().full(), java.util.stream.Stream.concat(
+                                java.util.stream.Stream.ofNullable(n.name().nativeName()),
+                                n.name().alternative() == null ? java.util.stream.Stream.empty() : n.name().alternative().stream())
+                        .filter(name -> name != null && !name.isBlank()).toList(), n.image().large()));
+    }
 }

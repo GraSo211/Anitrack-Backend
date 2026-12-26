@@ -1,5 +1,6 @@
 package com.graso.anitrack.config;
 
+import com.graso.anitrack.game.media.MediaService;
 import io.netty.channel.ChannelOption;
 import io.netty.handler.timeout.ReadTimeoutHandler;
 import io.netty.handler.timeout.WriteTimeoutHandler;
@@ -44,6 +45,15 @@ public class WebClientConfiguration {
                 .clientConnector(new ReactorClientHttpConnector(createHttpClient()))
                 // las recomendaciones con sus relaciones rondan los 400 KB (límite por defecto: 256 KB)
                 .codecs(codecs -> codecs.defaultCodecs().maxInMemorySize(4 * 1024 * 1024))
+                .build();
+    }
+
+    /** Imágenes y audio de los juegos. No sigue redirecciones y corta los archivos demasiado grandes. */
+    @Bean
+    public WebClient gameMediaWebClient() {
+        return WebClient.builder()
+                .clientConnector(new ReactorClientHttpConnector(createHttpClient().followRedirect(false)))
+                .codecs(codecs -> codecs.defaultCodecs().maxInMemorySize(MediaService.MAX_BYTES))
                 .build();
     }
 

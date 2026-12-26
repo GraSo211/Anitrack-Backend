@@ -1,0 +1,130 @@
+package com.graso.anitrack.game.media;
+
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.graso.anitrack.game.GameClock;
+import com.graso.anitrack.game.model.MediaAsset;
+import com.graso.anitrack.game.play.RoundVoider;
+import com.graso.anitrack.game.repository.MediaAssetRepository;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.stereotype.Service;
+import org.springframework.web.reactive.function.client.WebClient;
+
+import java.net.URI;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Set;
+import java.util.UUID;
+
+/** Descarga los archivos de los retos y los entrega sin revelar de dónde salen. */
+@Service
+public class MediaService {
+
+    public static final int MAX_BYTES = 5 * 1024 * 1024;
+
+    private static final Set<String> HOSTS = Set.of("s4.anilist.co");
+    private static final Set<String> HOST_SUFFIXES = Set.of(".ak.crunchyroll.com", ".itunes.apple.com");
+    private static final long CACHE_BYTES = 50L * 1024 * 1024;
+    private static final int FAILURES_TO_VOID = 3;
+    private static final Duration BETWEEN_FAILURES = Duration.ofSeconds(30);
+
+    private record Failures(int count, Instant last) {
+    }
+
+    private final WebClient webClient;
+    private final MediaAssetRepository repository;
+    private final RoundVoider roundVoider;
+    private final GameClock clock;
+    private final Cache<UUID, Media> cache = Caffeine.newBuilder()
+            .maximumWeight(CACHE_BYTES).weigher((UUID token, Media media) -> media.bytes().length)
+            .expireAfterAccess(Duration.ofDays(1)).build();
+    private final Cache<UUID, Failures> failures = Caffeine.newBuilder().expireAfterWrite(Duration.ofMinutes(30)).build();
+
+    public MediaService(@Qualifier("gameMediaWebClient") WebClient webClient, MediaAssetRepository repository,
+                        RoundVoider roundVoider, GameClock clock) {
+        this.webClient = webClient;
+        this.repository = repository;
+        this.roundVoider = roundVoider;
+        this.clock = clock;
+    }
+
+    public UUID register(String sourceUrl, MediaKind kind) {
+        requireKnownHost(sourceUrl);
+        return repository.save(new MediaAsset(sourceUrl, kind, null)).getToken();
+    }
+
+    /** Para un jugador: si el archivo falla varias veces separadas, su ronda se anula. */
+    public Media load(UUID token) {
+        try {
+            Media media = fetch(token);
+            failures.invalidate(token);
+            return media;
+        } catch (MediaUnavailableException e) {
+            registerFailure(token);
+            throw e;
+        }
+    }
+
+    /** Para elegir material: solo comprueba, no cuenta como falla. */
+    public boolean isReachable(UUID token) {
+        try {
+            fetch(token);
+            return true;
+        } catch (MediaUnavailableException | MediaNotFoundException e) {
+            return false;
+        }
+    }
+
+    private Media fetch(UUID token) {
+        // get() de Caffeine: varios jugadores a la vez provocan una sola descarga
+        return cache.get(token, t -> download(repository.findById(t).orElseThrow(MediaNotFoundException::new)));
+    }
+
+    private Media download(MediaAsset asset) {
+        requireKnownHost(asset.getSourceUrl());
+        ResponseEntity<byte[]> response;
+        try {
+            response = webClient.get().uri(URI.create(asset.getSourceUrl())).retrieve()
+                    .toEntity(byte[].class).block(Duration.ofSeconds(10));
+        } catch (RuntimeException e) {
+            throw new MediaUnavailableException(asset.getToken() + ": " + e.getMessage());
+        }
+        if (response == null || !response.getStatusCode().is2xxSuccessful() || response.getBody() == null) {
+            throw new MediaUnavailableException(asset.getToken() + ": respuesta sin archivo");
+        }
+        MediaType type = response.getHeaders().getContentType();
+        String contentType = type == null ? "" : type.getType() + "/" + type.getSubtype();
+        if (!asset.getKind().accepts(contentType)) {
+            throw new MediaUnavailableException(asset.getToken() + ": tipo inesperado " + contentType);
+        }
+        return new Media(response.getBody(), contentType);
+    }
+
+    private void registerFailure(UUID token) {
+        Instant now = clock.now();
+        Failures updated = failures.asMap().compute(token, (t, previous) ->
+                previous == null ? new Failures(1, now)
+                        : previous.last().plus(BETWEEN_FAILURES).isAfter(now) ? previous
+                        : new Failures(previous.count() + 1, now));
+        if (updated.count() >= FAILURES_TO_VOID) {
+            failures.invalidate(token);
+            roundVoider.voidRoundsUsing(token);
+        }
+    }
+
+    private static void requireKnownHost(String url) {
+        URI uri;
+        try {
+            uri = URI.create(url);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Dirección de archivo inválida");
+        }
+        String host = uri.getHost();
+        boolean known = host != null && (HOSTS.contains(host) || HOST_SUFFIXES.stream().anyMatch(host::endsWith));
+        if (!"https".equals(uri.getScheme()) || !known || uri.getUserInfo() != null || uri.getPort() != -1) {
+            throw new IllegalArgumentException("Origen de archivo no permitido");
+        }
+    }
+}

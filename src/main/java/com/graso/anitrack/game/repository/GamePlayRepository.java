@@ -23,4 +23,8 @@ public interface GamePlayRepository extends JpaRepository<GamePlay, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from GamePlay p where p.id = :id")
     Optional<GamePlay> findLocked(UUID id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from GamePlay p where p.challenge.id = :challengeId")
+    List<GamePlay> findLockedByChallenge(UUID challengeId);
 }

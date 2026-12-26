@@ -1,0 +1,126 @@
+package com.graso.anitrack.game.media;
+
+import com.graso.anitrack.game.GameIntegrationTest;
+import com.graso.anitrack.game.GameJson;
+import com.graso.anitrack.game.engine.*;
+import com.graso.anitrack.game.model.*;
+import com.graso.anitrack.game.play.RoundVoider;
+import com.graso.anitrack.game.repository.MediaAssetRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.buffer.DefaultDataBufferFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.ExchangeStrategies;
+import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class MediaServiceTest extends GameIntegrationTest {
+
+    private static final String URL = "https://s4.anilist.co/file/anilistcdn/character/large/b1.png";
+    @Autowired MediaAssetRepository assets;
+    @Autowired RoundVoider voider;
+
+    private HttpStatus status;
+    private String contentType;
+    private byte[] body;
+    private int requests;
+    private MediaService service;
+
+    @BeforeEach
+    void setUp() {
+        status = HttpStatus.OK;
+        contentType = "image/png";
+        body = new byte[]{1, 2, 3};
+        requests = 0;
+        WebClient client = WebClient.builder()
+                .exchangeStrategies(ExchangeStrategies.builder().codecs(c -> c.defaultCodecs().maxInMemorySize(MediaService.MAX_BYTES)).build())
+                .exchangeFunction(request -> {
+                    requests++;
+                    return Mono.just(ClientResponse.create(status, ExchangeStrategies.builder()
+                                    .codecs(c -> c.defaultCodecs().maxInMemorySize(MediaService.MAX_BYTES)).build())
+                            .header("Content-Type", contentType).header("Location", "https://evil.test/x").header("X-Origin", "secreto")
+                            .body(Flux.just(new DefaultDataBufferFactory().wrap(body))).build());
+                }).build();
+        service = new MediaService(client, assets, voider, gameClock);
+    }
+
+    @Test
+    void servesAndCachesFiles() {
+        UUID token = service.register(URL, MediaKind.IMAGE);
+        assertThat(service.load(token)).returns("image/png", Media::contentType);
+        assertThat(service.load(token).bytes()).containsExactly(1, 2, 3);
+        assertThat(requests).isEqualTo(1);
+    }
+
+    @Test
+    void onlyDownloadsFromKnownHosts() {
+        for (String url : List.of("https://evil.test/a.png", "http://s4.anilist.co/a.png", "https://s4.anilist.co.evil.test/a.png",
+                "https://evilak.crunchyroll.com/a.png", "https://user@evil.test/a.png", "file:///etc/passwd", "https://127.0.0.1/a", "no es url")) {
+            assertThatThrownBy(() -> service.register(url, MediaKind.IMAGE)).as(url).isInstanceOf(IllegalArgumentException.class);
+        }
+        service.register("https://img1.ak.crunchyroll.com/i/spire1-tmb/a.jpg", MediaKind.IMAGE);
+        service.register("https://audio-ssl.itunes.apple.com/a.m4a", MediaKind.AUDIO);
+    }
+
+    @Test
+    void rejectsRedirectsUnexpectedTypesAndHugeFiles() {
+        UUID token = service.register(URL, MediaKind.IMAGE);
+        status = HttpStatus.FOUND;
+        assertThatThrownBy(() -> service.load(token)).isInstanceOf(MediaUnavailableException.class);
+        status = HttpStatus.OK;
+        contentType = "text/html";
+        assertThatThrownBy(() -> service.load(token)).isInstanceOf(MediaUnavailableException.class);
+        contentType = "image/svg+xml";
+        assertThatThrownBy(() -> service.load(token)).isInstanceOf(MediaUnavailableException.class);
+        contentType = "image/png";
+        body = new byte[MediaService.MAX_BYTES + 1];
+        assertThat(service.isReachable(token)).isFalse();
+        body = new byte[]{1};
+        assertThat(service.isReachable(token)).isTrue();
+    }
+
+    @Test
+    void unknownTokenIsNotFound() {
+        assertThatThrownBy(() -> service.load(UUID.randomUUID())).isInstanceOf(MediaNotFoundException.class);
+    }
+
+    @Test
+    void voidsTheRoundAfterThreeSeparateFailuresAndCompensatesPlays() {
+        UUID token = service.register(URL, MediaKind.IMAGE);
+        String payload = GameJson.write(new CharactersEngine.Payload(List.of(new CharactersEngine.Item("A", List.of(), 1, token))));
+        DailyChallenge challenge = challenge(GameType.CHARACTERS, TODAY, payload, "{\"items\":[]}");
+        GamePlay play = new GamePlay(account(1, "a"), challenge, clock.now);
+        play.saveState("{\"rounds\":[" + GameJson.write(RoundState.initial().close(400)) + "]}");
+        play.addScore(400);
+        play.advance();
+        playRepository.save(play);
+
+        status = HttpStatus.NOT_FOUND;
+        for (int i = 0; i < 5; i++) fail(token);           // todas juntas: cuentan como una
+        clock.now = clock.now.plusSeconds(31);
+        fail(token);
+        assertThat(rounds().get(0).isVoided()).isFalse();
+        clock.now = clock.now.plusSeconds(31);
+        fail(token);
+
+        assertThat(rounds()).extracting(ChallengeRound::isVoided).containsExactly(true, false);
+        assertThat(playRepository.findById(play.getId()).orElseThrow().getScore()).isEqualTo(2_500);
+    }
+
+    private void fail(UUID token) {
+        assertThatThrownBy(() -> service.load(token)).isInstanceOf(MediaUnavailableException.class);
+    }
+
+    private List<ChallengeRound> rounds() {
+        return challengeRepository.findByGameTypeAndDay(GameType.CHARACTERS, TODAY).orElseThrow().getRounds();
+    }
+}

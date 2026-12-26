@@ -5,6 +5,8 @@ import com.graso.anitrack.game.catalog.CatalogOption;
 import com.graso.anitrack.game.catalog.CatalogService;
 import com.graso.anitrack.game.challenge.ChallengeService;
 import com.graso.anitrack.game.controller.dto.*;
+import com.graso.anitrack.game.media.Media;
+import com.graso.anitrack.game.media.MediaService;
 import com.graso.anitrack.game.model.*;
 import com.graso.anitrack.game.play.*;
 import com.graso.anitrack.game.ranking.*;
@@ -13,8 +15,12 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.function.Function;
@@ -35,6 +41,7 @@ public class GameController {
     private final ChallengeService challengeService;
     private final RankingService rankingService;
     private final CatalogService catalogService;
+    private final MediaService mediaService;
     private final PlayRateLimiter rateLimiter;
     private final GamePlayRepository playRepository;
     private final GameClock clock;
@@ -97,5 +104,15 @@ public class GameController {
         }
         rateLimiter.check("search:" + (guestId != null ? guestId : request.getRemoteAddr()), PlayRateLimiter.SEARCHES_PER_MINUTE);
         return catalogService.search(query, MAX_OPTIONS);
+    }
+
+    @GetMapping("/media/{token}")
+    public ResponseEntity<byte[]> media(@PathVariable("token") UUID token) {
+        Media media = mediaService.load(token);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(media.contentType()))
+                .cacheControl(CacheControl.maxAge(Duration.ofDays(1)).cachePrivate())
+                .header("X-Content-Type-Options", "nosniff")
+                .body(media.bytes());
     }
 }

@@ -1,6 +1,5 @@
 package com.graso.anitrack.game.challenge;
 
-import com.graso.anitrack.game.GameClock;
 import com.graso.anitrack.game.GameFixtures;
 import com.graso.anitrack.game.GameIntegrationTest;
 import com.graso.anitrack.game.model.*;
@@ -19,7 +18,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ChallengeServiceTest extends GameIntegrationTest {
 
     @Autowired ChallengeService service;
-    @Autowired GameClock gameClock;
 
     private void catalog(int size) {
         catalogRepository.saveAll(IntStream.rangeClosed(1, size).mapToObj(i -> GameFixtures.anime(i, i).build()).toList());

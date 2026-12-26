@@ -1,5 +1,7 @@
 package com.graso.anitrack.config;
 
+import com.graso.anitrack.game.media.MediaNotFoundException;
+import com.graso.anitrack.game.media.MediaUnavailableException;
 import com.graso.anitrack.game.play.TooManyRequestsException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -51,6 +53,18 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, String>> handleTooManyRequests(TooManyRequestsException e) {
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
                 .body(Map.of("error", e.getMessage()));
+    }
+
+    @ExceptionHandler(MediaNotFoundException.class)
+    public ResponseEntity<Map<String, String>> handleMediaNotFound(MediaNotFoundException e) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
+    }
+
+    @ExceptionHandler(MediaUnavailableException.class)
+    public ResponseEntity<Map<String, String>> handleMediaUnavailable(MediaUnavailableException e) {
+        log.warn("Media unavailable: {}", e.getMessage());
+        // sin el motivo: puede incluir la dirección original
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(Map.of("error", "No se pudo cargar el archivo"));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
