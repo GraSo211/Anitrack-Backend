@@ -3,23 +3,30 @@ package com.graso.anitrack.user.controller;
 import com.graso.anitrack.config.OAuthStateStore;
 import com.graso.anitrack.user.client.myanimelist.dto.ResponseTokenRequest;
 import com.graso.anitrack.user.service.AuthService;
+import com.graso.anitrack.user.service.InvalidRefreshTokenException;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 
 @Controller
 @RequestMapping("/api/v1/auth")
 public class AuthController {
+
+    private static final long REFRESH_TOKEN_SECONDS = 60 * 60 * 24 * 30;
+    private static final long SESSION_FRESH_SECONDS = 60 * 60 * 24 * 7;
 
     AuthService authService;
     String frontendUrl;
@@ -59,69 +66,56 @@ public class AuthController {
         ResponseTokenRequest token =
                 authService.loginWithMyAnimeList(code, codeVerifier);
 
-        ResponseCookie.ResponseCookieBuilder accessBuilder =
-                ResponseCookie.from("access_token", token.accessToken())
-                        .httpOnly(true)
-                        .path("/");
-
-        ResponseCookie.ResponseCookieBuilder refreshBuilder =
-                ResponseCookie.from("refresh_token", token.refreshToken())
-                        .httpOnly(true)
-                        .path("/");
-
-        if (inProduction) {
-            accessBuilder
-                    .secure(true)
-                    .sameSite("None")
-                    .domain(".anitrack.online");
-
-            refreshBuilder
-                    .secure(true)
-                    .sameSite("None")
-                    .domain(".anitrack.online");
-        } else {
-            accessBuilder
-                    .secure(false)
-                    .sameSite("Lax");
-
-            refreshBuilder
-                    .secure(false)
-                    .sameSite("Lax");
-        }
-
-        ResponseCookie accessCookie = accessBuilder
-                .maxAge(token.expiresIn())
-                .build();
-
-        ResponseCookie refreshCookie = refreshBuilder
-                .maxAge(60 * 60 * 24 * 30)
-                .build();
-
-        response.addHeader(HttpHeaders.SET_COOKIE, accessCookie.toString());
-        response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie.toString());
+        sessionCookies(token).forEach(cookie -> response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString()));
 
         response.setStatus(HttpServletResponse.SC_FOUND);
         response.setHeader("Location", frontendUrl + "/perfil");
     }
 
+    @PostMapping("/refresh")
+    public ResponseEntity<Void> refresh(@CookieValue(value = "refresh_token", required = false) String refreshToken) {
+        if (refreshToken == null || refreshToken.isBlank()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        try {
+            return withCookies(HttpStatus.NO_CONTENT, sessionCookies(authService.refresh(refreshToken)));
+        } catch (InvalidRefreshTokenException e) {
+            return withCookies(HttpStatus.UNAUTHORIZED, List.of(cookie("refresh_token", "", 0)));
+        }
+    }
+
     @PostMapping("/logout")
     public ResponseEntity<Void> logout() {
-        ResponseCookie.ResponseCookieBuilder access =
-                ResponseCookie.from("access_token", "").httpOnly(true).path("/").maxAge(0);
-        ResponseCookie.ResponseCookieBuilder refresh =
-                ResponseCookie.from("refresh_token", "").httpOnly(true).path("/").maxAge(0);
+        return withCookies(HttpStatus.NO_CONTENT, List.of(
+                cookie("access_token", "", 0),
+                cookie("refresh_token", "", 0),
+                cookie("session_fresh", "", 0)));
+    }
 
+    /** Mientras exista session_fresh el navegador no pide renovar. */
+    private List<ResponseCookie> sessionCookies(ResponseTokenRequest token) {
+        return List.of(
+                cookie("access_token", token.accessToken(), token.expiresIn()),
+                cookie("refresh_token", token.refreshToken(), REFRESH_TOKEN_SECONDS),
+                cookie("session_fresh", "1", SESSION_FRESH_SECONDS));
+    }
+
+    private ResponseCookie cookie(String name, String value, long maxAge) {
+        ResponseCookie.ResponseCookieBuilder builder = ResponseCookie.from(name, value)
+                .httpOnly(true)
+                .path("/")
+                .maxAge(maxAge);
         if (inProduction) {
-            access.secure(true).sameSite("None").domain(".anitrack.online");
-            refresh.secure(true).sameSite("None").domain(".anitrack.online");
+            builder.secure(true).sameSite("None").domain(".anitrack.online");
         } else {
-            access.secure(false).sameSite("Lax");
-            refresh.secure(false).sameSite("Lax");
+            builder.secure(false).sameSite("Lax");
         }
+        return builder.build();
+    }
 
-        return ResponseEntity.noContent()
-                .header(HttpHeaders.SET_COOKIE, access.build().toString())
-                .header(HttpHeaders.SET_COOKIE, refresh.build().toString())
+    private static ResponseEntity<Void> withCookies(HttpStatus status, List<ResponseCookie> cookies) {
+        return ResponseEntity.status(status)
+                .header(HttpHeaders.SET_COOKIE, cookies.stream().map(ResponseCookie::toString).toArray(String[]::new))
                 .build();
     }
 }

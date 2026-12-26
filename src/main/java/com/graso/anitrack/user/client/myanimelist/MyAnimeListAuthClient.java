@@ -29,4 +29,8 @@ public class MyAnimeListAuthClient {
         String url = backendUrl + "/api/v1/auth/mal/login";
         return myAnimeListApiClient.getBearerToken(clientId, clientSecret, code, url, codeVerifier);
     }
+
+    public ResponseTokenRequest refresh(String refreshToken) {
+        return myAnimeListApiClient.refreshBearerToken(clientId, clientSecret, refreshToken);
+    }
 }

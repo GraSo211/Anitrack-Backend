@@ -90,6 +90,10 @@ public class AuthService {
         return authClient.loginUser(code, codeVerifier);
     }
 
+    public ResponseTokenRequest refresh(String refreshToken) {
+        return authClient.refresh(refreshToken);
+    }
+
     public OAuthStateStore.StateData consumeState(String encodedState) {
         return stateStore.consume(encodedState);
     }
