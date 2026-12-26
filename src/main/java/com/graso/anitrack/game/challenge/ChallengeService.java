@@ -52,6 +52,9 @@ public class ChallengeService {
         if (alreadyBuilt.isPresent()) {
             return alreadyBuilt.get();
         }
+        if (catalog.isEmpty()) {
+            return new DailyChallenge(type, day); // sin guardarlo: el catálogo se está cargando por primera vez
+        }
         List<SelectedRound> rounds = findRounds(type, day);
         if (rounds.isEmpty()) {
             log.warn("No hay material para {} el {}", type, day);

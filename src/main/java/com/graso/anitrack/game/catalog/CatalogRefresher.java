@@ -18,7 +18,10 @@ import java.util.*;
 @RequiredArgsConstructor
 public class CatalogRefresher {
 
+    private static final int PAGE_ATTEMPTS = 3;
+
     private final AniListClient aniListClient;
+    private final GameSeed seed;
     private final CatalogAnimeRepository repository;
     private final CatalogService catalogService;
     private final TransactionTemplate transactionTemplate;
@@ -32,13 +35,18 @@ public class CatalogRefresher {
         return repository.count() == 0;
     }
 
+    /** Primer arranque: usa los datos incluidos en el programa, sin depender de la red. */
+    public synchronized void loadSeed() {
+        replaceWith(seed.catalog());
+    }
+
     public synchronized void refresh() {
         Map<Integer, CatalogEntry> entries = new LinkedHashMap<>();
         for (int page = 1; page <= pages; page++) {
             if (page > 1) {
                 pause();
             }
-            List<CatalogEntry> found = aniListClient.findCatalogPage(page);
+            List<CatalogEntry> found = findPage(page);
             if (found.isEmpty()) {
                 throw new IllegalStateException("AniList devolvió vacía la página " + page + " del catálogo");
             }
@@ -54,12 +62,31 @@ public class CatalogRefresher {
         for (CatalogEntry entry : entries.values()) {
             animes.add(toAnime(entry, animes.size() + 1, franchises.get(entry.id())));
         }
+        replaceWith(animes);
+    }
+
+    private void replaceWith(List<CatalogAnime> animes) {
         transactionTemplate.executeWithoutResult(status -> {
             repository.deleteAllInBatch();
             repository.saveAll(animes);
         });
         catalogService.invalidate();
         log.info("Catálogo de juegos actualizado: {} animes", animes.size());
+    }
+
+    /** Una falla pasajera no debe tirar abajo la carga entera. */
+    private List<CatalogEntry> findPage(int page) {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return aniListClient.findCatalogPage(page);
+            } catch (RuntimeException e) {
+                if (attempt == PAGE_ATTEMPTS) {
+                    throw e;
+                }
+                log.warn("Falló la página {} del catálogo, se reintenta: {}", page, e.getMessage());
+                pause();
+            }
+        }
     }
 
     private static CatalogAnime toAnime(CatalogEntry e, int rank, int franchiseId) {

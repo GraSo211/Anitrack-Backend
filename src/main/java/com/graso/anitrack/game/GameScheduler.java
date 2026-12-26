@@ -15,6 +15,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Component
 @Slf4j
@@ -35,17 +36,24 @@ public class GameScheduler {
     private final GameClock clock;
 
     /** Primer arranque: sin catálogo no hay juegos. Deja armados los retos de hoy para que nadie espere. */
-    @Scheduled(initialDelay = 5_000, fixedDelay = 3_600_000)
+    @Scheduled(initialDelay = 5_000, fixedDelay = 300_000)
     public void prepareToday() {
+        AtomicBoolean firstLoad = new AtomicBoolean();
         run("carga inicial del catálogo", () -> {
             if (catalogRefresher.isEmpty()) {
-                catalogRefresher.refresh();
-                collectAll();
+                catalogRefresher.loadSeed();
+                firstLoad.set(true);
             }
         });
+        if (catalogRefresher.isEmpty()) {
+            return; // falló: se reintenta en unos minutos
+        }
         prepare(clock.today());
         run("archivos de hoy", () -> mediaService.warm(challengeRepository.findByDay(clock.today()).stream()
                 .flatMap(c -> c.getRounds().stream()).map(ChallengeRound::getPayload).toList()));
+        if (firstLoad.get()) {
+            collectAll(); // tarda varios minutos: después de que ya se pueda jugar
+        }
     }
 
     @Scheduled(cron = "0 0 4 * * MON", zone = ZONE)

@@ -42,6 +42,10 @@ public class CatalogService {
         return Stream.concat(prefix, inside).limit(limit).map(i -> CatalogOption.from(i.anime())).toList();
     }
 
+    public boolean isEmpty() {
+        return snapshot().ordered().isEmpty();
+    }
+
     public Optional<CatalogAnime> find(int id) {
         return Optional.ofNullable(snapshot().byId().get(id));
     }

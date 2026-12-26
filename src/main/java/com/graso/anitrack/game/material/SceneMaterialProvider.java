@@ -3,6 +3,7 @@ package com.graso.anitrack.game.material;
 import com.graso.anitrack.anime.client.anilist.AniListClient;
 import com.graso.anitrack.anime.model.EpisodeThumbnail;
 import com.graso.anitrack.game.GameJson;
+import com.graso.anitrack.game.catalog.GameSeed;
 import com.graso.anitrack.game.engine.SceneEngine;
 import com.graso.anitrack.game.media.MediaKind;
 import com.graso.anitrack.game.media.MediaService;
@@ -24,6 +25,7 @@ public class SceneMaterialProvider implements MaterialProvider {
     private static final Pattern EPISODE = Pattern.compile("Episode (\\d+)");
 
     private final AniListClient aniListClient;
+    private final GameSeed seed;
     private final MediaService mediaService;
 
     @Override
@@ -38,7 +40,8 @@ public class SceneMaterialProvider implements MaterialProvider {
 
     @Override
     public Optional<String> findPayload(CatalogAnime anime) {
-        List<String> images = aniListClient.findEpisodeThumbnails(anime.getAnilistId()).stream()
+        List<String> images = seed.episodes(anime.getAnilistId())
+                .orElseGet(() -> aniListClient.findEpisodeThumbnails(anime.getAnilistId())).stream()
                 .filter(e -> e.url() != null && !e.url().isBlank())
                 .sorted(Comparator.comparingInt(SceneMaterialProvider::number))
                 .map(e -> e.url().replaceFirst("^http://", "https://"))

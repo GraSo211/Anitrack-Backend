@@ -23,7 +23,7 @@ class SceneMaterialProviderTest {
 
     private final AniListClient aniList = mock(AniListClient.class);
     private final MediaService media = mock(MediaService.class);
-    private final SceneMaterialProvider provider = new SceneMaterialProvider(aniList, media);
+    private final SceneMaterialProvider provider = new SceneMaterialProvider(aniList, new com.graso.anitrack.game.catalog.GameSeed(false), media);
 
     private static EpisodeThumbnail episode(int number) {
         return new EpisodeThumbnail("Episode " + number + " - T", "https://img1.ak.crunchyroll.com/" + number + ".jpg");

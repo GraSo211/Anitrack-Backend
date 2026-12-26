@@ -59,6 +59,8 @@ class ChallengeServiceTest extends GameIntegrationTest {
 
     @Test
     void unavailableWhenNothingFoundAndRetriesLater() {
+        catalogRepository.save(GameFixtures.anime(99, 99).sequel(true).build()); // las secuelas no sirven
+        catalogService.invalidate();
         assertThat(service.getOrCreate(GameType.ANIDLE, TODAY).isAvailable()).isFalse();
         catalog(5);
         assertThat(service.getOrCreate(GameType.ANIDLE, TODAY).isAvailable()).isFalse();

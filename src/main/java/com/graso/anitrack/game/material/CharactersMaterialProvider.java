@@ -2,6 +2,7 @@ package com.graso.anitrack.game.material;
 
 import com.graso.anitrack.anime.client.anilist.AniListClient;
 import com.graso.anitrack.game.GameJson;
+import com.graso.anitrack.game.catalog.GameSeed;
 import com.graso.anitrack.game.engine.CharactersEngine;
 import com.graso.anitrack.game.engine.CharactersEngine.Item;
 import com.graso.anitrack.game.media.MediaKind;
@@ -24,6 +25,7 @@ public class CharactersMaterialProvider implements MaterialProvider {
     private static final int PER_ANIME = 5;
 
     private final AniListClient aniListClient;
+    private final GameSeed seed;
     private final MediaService mediaService;
 
     @Override
@@ -43,7 +45,8 @@ public class CharactersMaterialProvider implements MaterialProvider {
 
     @Override
     public List<String> findPayloads(CatalogAnime anime) {
-        return aniListClient.findFavouriteCharacters(anime.getAnilistId(), PER_ANIME).stream()
+        return seed.characters(anime.getAnilistId())
+                .orElseGet(() -> aniListClient.findFavouriteCharacters(anime.getAnilistId(), PER_ANIME)).stream()
                 .filter(c -> !c.image().endsWith(NO_PORTRAIT))
                 .map(c -> GameJson.write(new Item(c.name(), c.alternatives(), anime.getAnilistId(),
                         mediaService.register(c.image(), MediaKind.IMAGE)))).toList();
