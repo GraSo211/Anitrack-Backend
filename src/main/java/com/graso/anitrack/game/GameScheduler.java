@@ -29,15 +29,16 @@ public class GameScheduler {
     private final PlayCloser playCloser;
     private final GameClock clock;
 
-    /** Primer arranque: sin catálogo no hay juegos. */
+    /** Primer arranque: sin catálogo no hay juegos. Deja armados los retos de hoy para que nadie espere. */
     @Scheduled(initialDelay = 5_000, fixedDelay = 3_600_000)
-    public void fillEmptyCatalog() {
+    public void prepareToday() {
         run("carga inicial del catálogo", () -> {
             if (catalogRefresher.isEmpty()) {
                 catalogRefresher.refresh();
                 collectAll();
             }
         });
+        prepare(clock.today());
     }
 
     @Scheduled(cron = "0 0 4 * * MON", zone = ZONE)
@@ -52,9 +53,12 @@ public class GameScheduler {
 
     @Scheduled(cron = "0 0 18 * * *", zone = ZONE)
     public void prepareTomorrow() {
-        LocalDate tomorrow = clock.today().plusDays(1);
+        prepare(clock.today().plusDays(1));
+    }
+
+    private void prepare(LocalDate day) {
         for (GameType type : GameType.values()) {
-            run("reto de " + type, () -> challengeService.getOrCreate(type, tomorrow));
+            run("reto de " + type, () -> challengeService.getOrCreate(type, day));
         }
     }
 
