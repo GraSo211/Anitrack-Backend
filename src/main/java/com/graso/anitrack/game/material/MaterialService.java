@@ -50,7 +50,7 @@ public class MaterialService {
         return provider.plan().stream().mapToInt(MaterialProvider.RoundPlan::materials).sum();
     }
 
-    /** Intenta conseguir hasta {@code limit} candidatos, repartidos entre las dificultades según cuánto se usa cada una. */
+    /** Intenta conseguir material de hasta {@code limit} animes, repartidos entre las dificultades según cuánto se usa cada una. */
     public int collect(GameType type, int limit, long pauseMs) {
         MaterialProvider provider = providers.get(type);
         if (provider == null) {
@@ -84,12 +84,16 @@ public class MaterialService {
 
     private boolean collectOne(MaterialProvider provider, CatalogAnime anime) {
         try {
-            Optional<String> payload = provider.findPayload(anime);
-            if (payload.isEmpty()) {
+            List<String> payloads = provider.findPayloads(anime);
+            if (payloads.isEmpty()) {
                 withoutMaterial.put(key(provider.type(), anime), true);
                 return false;
             }
-            repository.saveAndFlush(new GameMaterial(provider.type(), anime.getAnilistId(), provider.initialStatus(), payload.get()));
+            List<GameMaterial> materials = new ArrayList<>();
+            for (String payload : payloads) {
+                materials.add(new GameMaterial(provider.type(), anime.getAnilistId(), materials.size(), provider.initialStatus(), payload));
+            }
+            repository.saveAllAndFlush(materials);
             return true;
         } catch (DataIntegrityViolationException e) {
             return false; // otra búsqueda simultánea ya lo guardó

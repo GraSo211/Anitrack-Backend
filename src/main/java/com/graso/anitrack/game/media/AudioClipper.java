@@ -25,7 +25,7 @@ public class AudioClipper {
         try {
             acquired = slots.tryAcquire(3 * TIMEOUT_SECONDS, TimeUnit.SECONDS);
             if (!acquired) {
-                throw new MediaUnavailableException("Demasiados recortes a la vez");
+                throw new MediaProcessingException("Demasiados recortes a la vez");
             }
             input = Files.createTempFile("anitrack-clip", ".in");
             output = Files.createTempFile("anitrack-clip", ".mp3");
@@ -33,10 +33,10 @@ public class AudioClipper {
             run(input, output, seconds);
             return Files.readAllBytes(output);
         } catch (IOException e) {
-            throw new MediaUnavailableException("No se pudo recortar el audio: " + e.getMessage());
+            throw new MediaProcessingException("No se pudo recortar el audio: " + e.getMessage());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new MediaUnavailableException("Recorte interrumpido");
+            throw new MediaProcessingException("Recorte interrumpido");
         } finally {
             delete(input);
             delete(output);
@@ -55,7 +55,7 @@ public class AudioClipper {
                 .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
         try {
             if (!process.waitFor(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                throw new MediaUnavailableException("ffmpeg tardó demasiado");
+                throw new MediaProcessingException("ffmpeg tardó demasiado");
             }
             if (process.exitValue() != 0 || Files.size(output) == 0) {
                 throw new MediaUnavailableException("ffmpeg no pudo leer el audio");

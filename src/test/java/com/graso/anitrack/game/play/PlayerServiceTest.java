@@ -99,6 +99,33 @@ class PlayerServiceTest extends GameIntegrationTest {
         assertThat(playRepository.findByPlayerIdAndChallengeDay(account.getId(), TODAY.minusDays(1))).isEmpty();
     }
 
+    /** Empezó o terminó antes de la 01:00 un reto de ayer y recién entonces inició sesión. */
+    @Test
+    void claimsYesterdaysPlaysDuringTheGracePeriod() {
+        UUID guestId = UUID.randomUUID();
+        play(service.resolve(null, guestId), challenge(GameType.ANIDLE, TODAY.minusDays(1), "{}"), 8000, true);
+        malUser("t", 7, "Ana");
+        clock.now = gameClock.startOf(TODAY).plusSeconds(10 * 60);
+
+        GamePlayer account = service.resolve("t", guestId);
+
+        assertThat(playRepository.findByPlayerIdAndChallengeDay(account.getId(), TODAY.minusDays(1))).hasSize(1);
+    }
+
+    @Test
+    void malOutageDoesNotLockOutSomeoneAlreadyIdentified() {
+        malUser("t", 7, "Ana");
+        GamePlayer account = service.resolve("t", null);
+        cacheManager.getCache("gameIdentityCache").clear(); // pasaron los 5 minutos
+
+        org.mockito.Mockito.doThrow(error(503)).when(malUserClient).getMyUser("t");
+        assertThat(service.resolve("t", UUID.randomUUID()).getId()).isEqualTo(account.getId());
+
+        cacheManager.getCache("gameIdentityCache").clear();
+        org.mockito.Mockito.doThrow(error(401)).when(malUserClient).getMyUser("t");
+        assertThat(service.resolve("t", UUID.randomUUID()).getMalUserId()).isNull();
+    }
+
     @Test
     void findDoesNotCreateAnyone() {
         assertThat(service.find(null, UUID.randomUUID())).isEmpty();

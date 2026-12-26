@@ -82,11 +82,26 @@ class AdminGameControllerTest extends GameIntegrationTest {
     }
 
     @Test
-    void discardingDoesNotTouchAChallengeAlreadyBuilt() throws Exception {
+    void discardingDoesNotTouchTodaysChallenge() throws Exception {
+        GameMaterial material = anidle(1);
+        challengeService.getOrCreate(GameType.ANIDLE, TODAY);
+        mvc.perform(as("admin", patch(API + "/materials/" + material.getId()).content("{\"status\":\"DISCARDED\"}"))).andExpect(status().isNoContent());
+        assertThat(onlyRound(TODAY).getPayload()).isEqualTo("{\"animeId\":1}");
+    }
+
+    @Test
+    void discardingRemovesItFromTomorrowsChallenge() throws Exception {
         GameMaterial material = anidle(1);
         challengeService.getOrCreate(GameType.ANIDLE, TOMORROW);
-        mvc.perform(as("admin", patch(API + "/materials/" + material.getId()).content("{\"status\":\"DISCARDED\"}"))).andExpect(status().isNoContent());
-        assertThat(onlyRound(TOMORROW).getPayload()).isEqualTo("{\"animeId\":1}");
+        String discard = "{\"status\":\"DISCARDED\"}";
+        // sin reemplazo posible no se descarta: el reto quedaría con material malo sin que nadie lo sepa
+        mvc.perform(as("admin", patch(API + "/materials/" + material.getId()).content(discard))).andExpect(status().isConflict());
+        assertThat(materialRepository.findById(material.getId()).orElseThrow().getStatus()).isEqualTo(MaterialStatus.APPROVED);
+
+        anidle(2);
+        mvc.perform(as("admin", patch(API + "/materials/" + material.getId()).content(discard))).andExpect(status().isNoContent());
+        assertThat(onlyRound(TOMORROW).getPayload()).isEqualTo("{\"animeId\":2}");
+        assertThat(materialRepository.findById(material.getId()).orElseThrow().getStatus()).isEqualTo(MaterialStatus.DISCARDED);
     }
 
     @Test

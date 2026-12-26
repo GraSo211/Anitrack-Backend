@@ -83,12 +83,19 @@ public class PlayerService {
     private void claimGuestPlays(UUID guestId, GamePlayer account) {
         LocalDate today = clock.today();
         playerRepository.findByGuestId(guestId).ifPresent(guest -> {
-            for (GamePlay play : playRepository.findByPlayerIdAndChallengeDay(guest.getId(), today)) {
-                if (playRepository.findByPlayerIdAndChallengeId(account.getId(), play.getChallenge().getId()).isEmpty()) {
-                    play.transferTo(account);
-                }
+            claimDay(guest, account, today);
+            if (clock.isGracePeriod()) {
+                claimDay(guest, account, today.minusDays(1));
             }
         });
+    }
+
+    private void claimDay(GamePlayer guest, GamePlayer account, LocalDate day) {
+        for (GamePlay play : playRepository.findByPlayerIdAndChallengeDay(guest.getId(), day)) {
+            if (playRepository.findByPlayerIdAndChallengeId(account.getId(), play.getChallenge().getId()).isEmpty()) {
+                play.transferTo(account);
+            }
+        }
     }
 
     /** Dos peticiones simultáneas pueden crear lo mismo: la que pierde vuelve a leer. */
