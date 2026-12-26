@@ -37,7 +37,8 @@ public class MyAnimeListAnimeListMapper {
                 mapStatus(listStatus.status()),
                 listStatus.score(),
                 listStatus.numWatchedEPisodes(),
-                listStatus.isRewatching()
+                listStatus.isRewatching(),
+                listStatus.updatedAt()
         );
     }
 

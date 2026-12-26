@@ -116,7 +116,7 @@ class RecommendationRankerTest {
     }
 
     private static AnimeItem item(int id, Integer score, Status status) {
-        return new AnimeItem(id, "T" + id, null, status, score, 0, false);
+        return new AnimeItem(id, "T" + id, null, status, score, 0, false, null);
     }
 
     private static SeedMedia media(int idMal, List<String> genres, RecommendedAnime... recs) {

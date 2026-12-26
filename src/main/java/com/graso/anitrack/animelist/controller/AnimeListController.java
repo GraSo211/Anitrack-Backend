@@ -4,6 +4,7 @@ import com.graso.anitrack.animelist.controller.dto.AnimeListResponse;
 import com.graso.anitrack.animelist.controller.dto.AnimeStatusResponse;
 import com.graso.anitrack.animelist.controller.dto.RequestBodyPatchAnimeToList;
 import com.graso.anitrack.animelist.service.AnimeListService;
+import jakarta.validation.Valid;
 import lombok.AllArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -31,7 +32,13 @@ public class AnimeListController {
     }
 
     @PatchMapping("/{id}/update")
-    public ResponseEntity<AnimeStatusResponse> patchAnimeToList(@CookieValue("access_token") String token, @PathVariable int id, @RequestBody RequestBodyPatchAnimeToList body) {
-        return ResponseEntity.ok(AnimeStatusResponse.from(animeListService.modifyAnimeToList(token, id, body.status(), body.score(), body.numEpisodes())));
+    public ResponseEntity<AnimeStatusResponse> patchAnimeToList(@CookieValue("access_token") String token, @PathVariable int id, @Valid @RequestBody RequestBodyPatchAnimeToList body) {
+        return ResponseEntity.ok(AnimeStatusResponse.from(animeListService.updateListStatus(token, id, body.toUpdate())));
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteAnimeFromList(@CookieValue("access_token") String token, @PathVariable int id) {
+        animeListService.deleteFromList(token, id);
+        return ResponseEntity.noContent().build();
     }
 }

@@ -4,6 +4,8 @@ public record AnimeStatus(
         String status,
         int score,
         int numEpisodes,
-        boolean rewatching
+        boolean rewatching,
+        int timesRewatched,
+        String comments
 ) {
 }

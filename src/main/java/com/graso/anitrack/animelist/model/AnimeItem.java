@@ -7,6 +7,7 @@ public record AnimeItem(
         Status status,
         Integer score,
         Integer episodesWatched,
-        boolean isRewatching
+        boolean isRewatching,
+        String updatedAt
 ) {
 }

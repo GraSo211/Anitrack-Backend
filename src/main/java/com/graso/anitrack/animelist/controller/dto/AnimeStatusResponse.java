@@ -6,14 +6,18 @@ public record AnimeStatusResponse(
         String status,
         int score,
         int numEpisodes,
-        boolean rewatching
+        boolean rewatching,
+        int timesRewatched,
+        String comments
 ) {
     public static AnimeStatusResponse from(AnimeStatus animeStatus) {
         return new AnimeStatusResponse(
                 animeStatus.status(),
                 animeStatus.score(),
                 animeStatus.numEpisodes(),
-                animeStatus.rewatching()
+                animeStatus.rewatching(),
+                animeStatus.timesRewatched(),
+                animeStatus.comments()
         );
     }
 }

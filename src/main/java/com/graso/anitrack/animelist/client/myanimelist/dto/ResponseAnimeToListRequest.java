@@ -14,6 +14,7 @@ public record ResponseAnimeToListRequest(
         Boolean isRewatching,
         OffsetDateTime updatedAt,
         Integer priority,
+        @JsonProperty("num_times_rewatched")
         Integer numTimesRewatched,
         Integer rewatchValue,
         List<String> tags,

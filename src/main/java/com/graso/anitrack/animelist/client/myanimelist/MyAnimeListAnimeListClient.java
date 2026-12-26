@@ -7,6 +7,7 @@ import com.graso.anitrack.animelist.client.myanimelist.mapper.MyAnimeListAnimeLi
 import com.graso.anitrack.animelist.client.myanimelist.mapper.MyAnimeListStatusMapper;
 import com.graso.anitrack.animelist.model.AnimeList;
 import com.graso.anitrack.animelist.model.AnimeStatus;
+import com.graso.anitrack.animelist.model.ListStatusUpdate;
 import com.graso.anitrack.importer.client.dto.ResponseAnimeDetailsRequest;
 import com.graso.anitrack.importer.client.dto.ResponseAnimeSearchRequest;
 import lombok.AllArgsConstructor;
@@ -15,6 +16,7 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.reactive.function.BodyInserters;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 import java.net.URI;
 import java.time.Duration;
@@ -65,7 +67,7 @@ public class MyAnimeListAnimeListClient {
 
     public AnimeStatus getAnimeStatus(String token, int id) {
         ResponseAnimeStatusRequest response = myAnimeListWebClientSecondVersion.get()
-                .uri(String.format("/v2/anime/%d?fields=my_list_status", id))
+                .uri("/v2/anime/{id}?fields={fields}", id, "my_list_status{num_times_rewatched,comments}")
                 .headers(httpHeaders -> httpHeaders.setBearerAuth(token))
                 .retrieve()
                 .bodyToMono(ResponseAnimeStatusRequest.class)
@@ -83,28 +85,49 @@ public class MyAnimeListAnimeListClient {
         return myAnimeListStatusMapper.fromAnimeToListToAnimeStatus(response);
     }
 
-    public AnimeStatus modifyAnimeToList(String token, int id, String status, int score, Integer numEpisodes) {
-        return patchListStatus(token, id, status, score, numEpisodes);
+    public AnimeStatus patchListStatus(String token, int id, String status, Integer score, Integer numEpisodes) {
+        return updateListStatus(token, id, new ListStatusUpdate(status, score, numEpisodes, null, null, null));
     }
 
-    public AnimeStatus patchListStatus(String token, int id, String status, Integer score, Integer numEpisodes) {
-        MultiValueMap<String, String> body = new LinkedMultiValueMap<>();
-        body.add("status", status);
-        if (score != null) {
-            body.add("score", String.valueOf(score));
-        }
-        if (numEpisodes != null) {
-            body.add("num_watched_episodes", String.valueOf(numEpisodes));
-        }
-
+    public AnimeStatus updateListStatus(String token, int id, ListStatusUpdate update) {
         ResponseAnimeToListRequest response = myAnimeListWebClientSecondVersion.patch()
                 .uri(String.format("/v2/anime/%d/my_list_status", id))
                 .headers(httpHeaders -> httpHeaders.setBearerAuth(token))
-                .body(BodyInserters.fromFormData(body))
+                .body(BodyInserters.fromFormData(toForm(update)))
                 .retrieve()
                 .bodyToMono(ResponseAnimeToListRequest.class)
                 .block(Duration.ofSeconds(10));
         return myAnimeListStatusMapper.fromAnimeToListToAnimeStatus(response);
+    }
+
+    public void deleteFromList(String token, int id) {
+        try {
+            myAnimeListWebClientSecondVersion.delete()
+                    .uri("/v2/anime/{id}/my_list_status", id)
+                    .headers(httpHeaders -> httpHeaders.setBearerAuth(token))
+                    .retrieve()
+                    .toBodilessEntity()
+                    .block(Duration.ofSeconds(10));
+        } catch (WebClientResponseException.NotFound e) {
+            // ya no estaba en la lista
+        }
+    }
+
+    public static MultiValueMap<String, String> toForm(ListStatusUpdate update) {
+        MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
+        addIfPresent(form, "status", update.status());
+        addIfPresent(form, "score", update.score());
+        addIfPresent(form, "num_watched_episodes", update.numEpisodes());
+        addIfPresent(form, "is_rewatching", update.rewatching());
+        addIfPresent(form, "num_times_rewatched", update.timesRewatched());
+        addIfPresent(form, "comments", update.comments());
+        return form;
+    }
+
+    private static void addIfPresent(MultiValueMap<String, String> form, String name, Object value) {
+        if (value != null) {
+            form.add(name, String.valueOf(value));
+        }
     }
 
     public ResponseAnimeDetailsRequest getAnimeDetails(String token, int id) {

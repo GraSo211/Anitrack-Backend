@@ -3,6 +3,7 @@ package com.graso.anitrack.animelist.service;
 import com.graso.anitrack.animelist.client.myanimelist.MyAnimeListAnimeListClient;
 import com.graso.anitrack.animelist.model.AnimeList;
 import com.graso.anitrack.animelist.model.AnimeStatus;
+import com.graso.anitrack.animelist.model.ListStatusUpdate;
 import lombok.AllArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -23,7 +24,11 @@ public class AnimeListService {
         return myAnimeListAnimeListClient.addAnimeToList(token, id);
     }
 
-    public AnimeStatus modifyAnimeToList(String token, int id, String status, int score, Integer numEpisodes) {
-        return myAnimeListAnimeListClient.modifyAnimeToList(token, id, status, score, numEpisodes);
+    public AnimeStatus updateListStatus(String token, int id, ListStatusUpdate update) {
+        return myAnimeListAnimeListClient.updateListStatus(token, id, update);
+    }
+
+    public void deleteFromList(String token, int id) {
+        myAnimeListAnimeListClient.deleteFromList(token, id);
     }
 }

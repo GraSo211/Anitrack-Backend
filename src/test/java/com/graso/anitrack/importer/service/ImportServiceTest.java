@@ -279,7 +279,7 @@ class ImportServiceTest {
     @Test
     void existingEntryIsKeptUnlessTheUserConfirmsOverwrite() {
         when(client.getAnimeList("tok", null)).thenReturn(new AnimeList(List.of(
-                new AnimeItem(52991, "Sousou no Frieren", null, Status.COMPLETED, 7, 28, false))));
+                new AnimeItem(52991, "Sousou no Frieren", null, Status.COMPLETED, 7, 28, false, null))));
         when(client.searchAnime("tok", "Sousou no Frieren")).thenReturn(searchResponse());
         when(client.getAnimeDetails("tok", 52991)).thenReturn(details());
 

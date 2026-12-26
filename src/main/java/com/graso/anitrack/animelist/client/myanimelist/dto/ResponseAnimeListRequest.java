@@ -34,7 +34,9 @@ public record ResponseAnimeListRequest(
                 @JsonAlias({"num_episodes_watched", "num_watched_episodes"})
                 Integer numWatchedEPisodes,
                 @JsonProperty("is_rewatching")
-                boolean isRewatching
+                boolean isRewatching,
+                @JsonProperty("updated_at")
+                String updatedAt
         ) {
 
         }

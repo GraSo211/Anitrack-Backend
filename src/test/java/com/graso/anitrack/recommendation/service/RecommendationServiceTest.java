@@ -65,7 +65,7 @@ class RecommendationServiceTest {
     }
 
     private static AnimeItem item(int id, Integer score, Status status) {
-        return new AnimeItem(id, "T" + id, null, status, score, 0, false);
+        return new AnimeItem(id, "T" + id, null, status, score, 0, false, null);
     }
 
     private static RecommendedAnime rec(int idMal, int aniListId) {
