@@ -57,6 +57,25 @@ class GameControllerTest extends GameIntegrationTest {
     }
 
     @Test
+    void guestScoreMovesToTheAccountAndCannotBeRepeated() throws Exception {
+        malUser("t", 7, "Ana");
+        String body = mvc.perform(post(API + "/anidle/play").header("X-Guest-Id", guest)).andReturn().getResponse().getContentAsString();
+        mvc.perform(post(API + "/plays/" + JsonPath.read(body, "$.playId") + "/submit").header("X-Guest-Id", guest)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"requestId\":\"" + UUID.randomUUID() + "\",\"round\":0,\"animeId\":100}")).andExpect(status().isOk());
+
+        Cookie session = new Cookie("access_token", "t");
+        mvc.perform(get(API + "/today").header("X-Guest-Id", guest).cookie(session))
+                .andExpect(jsonPath("$.games[?(@.game=='anidle')].score").value(10000));
+        mvc.perform(get(API + "/anidle/ranking").param("period", "hoy").cookie(session))
+                .andExpect(jsonPath("$.entries[0].username").value("Ana")).andExpect(jsonPath("$.entries[0].score").value(10000));
+        mvc.perform(post(API + "/anidle/play").cookie(session)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.finished").value(true)).andExpect(jsonPath("$.score").value(10000));
+        // sin sesión y en el mismo navegador tampoco empieza de cero
+        mvc.perform(post(API + "/anidle/play").header("X-Guest-Id", guest)).andExpect(jsonPath("$.score").exists());
+    }
+
+    @Test
     void accountsAppearInTheRanking() throws Exception {
         malUser("t", 7, "Ana");
         play(account(7, "Ana"), challengeRepository.findByGameTypeAndDay(GameType.ANIDLE, TODAY).orElseThrow(), 9000, true);
