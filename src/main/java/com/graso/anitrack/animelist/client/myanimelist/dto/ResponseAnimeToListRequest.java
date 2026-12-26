@@ -18,6 +18,10 @@ public record ResponseAnimeToListRequest(
         Integer numTimesRewatched,
         Integer rewatchValue,
         List<String> tags,
-        String comments
+        String comments,
+        @JsonProperty("start_date")
+        String startDate,
+        @JsonProperty("finish_date")
+        String finishDate
 ) {
 }

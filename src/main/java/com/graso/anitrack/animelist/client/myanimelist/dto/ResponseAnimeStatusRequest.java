@@ -20,7 +20,9 @@ public record ResponseAnimeStatusRequest(
             boolean is_rewatching,
             String updated_at,
             Integer num_times_rewatched,
-            String comments
+            String comments,
+            String start_date,
+            String finish_date
     ) {
     }
 }

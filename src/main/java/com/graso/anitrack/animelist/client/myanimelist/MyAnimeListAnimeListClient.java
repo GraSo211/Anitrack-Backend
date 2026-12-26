@@ -67,7 +67,7 @@ public class MyAnimeListAnimeListClient {
 
     public AnimeStatus getAnimeStatus(String token, int id) {
         ResponseAnimeStatusRequest response = myAnimeListWebClientSecondVersion.get()
-                .uri("/v2/anime/{id}?fields={fields}", id, "my_list_status{num_times_rewatched,comments}")
+                .uri("/v2/anime/{id}?fields={fields}", id, "my_list_status{num_times_rewatched,comments,start_date,finish_date}")
                 .headers(httpHeaders -> httpHeaders.setBearerAuth(token))
                 .retrieve()
                 .bodyToMono(ResponseAnimeStatusRequest.class)
@@ -86,7 +86,7 @@ public class MyAnimeListAnimeListClient {
     }
 
     public AnimeStatus patchListStatus(String token, int id, String status, Integer score, Integer numEpisodes) {
-        return updateListStatus(token, id, new ListStatusUpdate(status, score, numEpisodes, null, null, null));
+        return updateListStatus(token, id, new ListStatusUpdate(status, score, numEpisodes, null, null, null, null, null));
     }
 
     public AnimeStatus updateListStatus(String token, int id, ListStatusUpdate update) {
@@ -121,6 +121,8 @@ public class MyAnimeListAnimeListClient {
         addIfPresent(form, "is_rewatching", update.rewatching());
         addIfPresent(form, "num_times_rewatched", update.timesRewatched());
         addIfPresent(form, "comments", update.comments());
+        addIfPresent(form, "start_date", update.startDate());
+        addIfPresent(form, "finish_date", update.finishDate());
         return form;
     }
 

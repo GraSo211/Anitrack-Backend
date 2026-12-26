@@ -30,24 +30,38 @@ class AnimeListControllerTest {
 
     @Test
     void updatePassesOnlyWhatCame() throws Exception {
-        var update = new ListStatusUpdate(null, 8, null, null, null, null);
-        when(service.updateListStatus("t", 5, update)).thenReturn(new AnimeStatus("completed", 8, 12, false, 2, "nota"));
+        var update = new ListStatusUpdate(null, 8, null, null, null, null, null, null);
+        when(service.updateListStatus("t", 5, update)).thenReturn(new AnimeStatus("completed", 8, 12, false, 2, "nota", "2026-12-01", null));
 
         mvc.perform(patch("/api/v1/animeList/5/update").cookie(TOKEN)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"score\":8}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.score").value(8))
                 .andExpect(jsonPath("$.timesRewatched").value(2))
-                .andExpect(jsonPath("$.comments").value("nota"));
+                .andExpect(jsonPath("$.comments").value("nota"))
+                .andExpect(jsonPath("$.startDate").value("2026-12-01"))
+                .andExpect(jsonPath("$.finishDate").isEmpty());
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"{}", "{\"score\":11}", "{\"score\":-1}", "{\"numEpisodes\":-1}", "{\"timesRewatched\":-1}"})
+    @ValueSource(strings = {"{}", "{\"score\":11}", "{\"score\":-1}", "{\"numEpisodes\":-1}", "{\"timesRewatched\":-1}",
+            "{\"startDate\":\"2026-13\"}", "{\"finishDate\":\"ayer\"}"})
     void rejectsInvalidUpdates(String body) throws Exception {
         mvc.perform(patch("/api/v1/animeList/5/update").cookie(TOKEN)
                         .contentType(MediaType.APPLICATION_JSON).content(body))
                 .andExpect(status().isBadRequest());
         verifyNoInteractions(service);
+    }
+
+    @Test
+    void anEmptyDateIsAChange() throws Exception {
+        var update = new ListStatusUpdate(null, null, null, null, null, null, "", null);
+        when(service.updateListStatus("t", 5, update)).thenReturn(new AnimeStatus("completed", 8, 12, false, 0, "", null, null));
+
+        mvc.perform(patch("/api/v1/animeList/5/update").cookie(TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"startDate\":\"\"}"))
+                .andExpect(status().isOk());
+        verify(service).updateListStatus("t", 5, update);
     }
 
     @Test

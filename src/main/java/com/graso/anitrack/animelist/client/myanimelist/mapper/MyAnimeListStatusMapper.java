@@ -17,7 +17,9 @@ public class MyAnimeListStatusMapper {
                     0,
                     false,
                     0,
-                    ""
+                    "",
+                    null,
+                    null
             );
         }
 
@@ -29,7 +31,9 @@ public class MyAnimeListStatusMapper {
                 status.num_episodes_watched(),
                 status.is_rewatching(),
                 status.num_times_rewatched() != null ? status.num_times_rewatched() : 0,
-                status.comments() != null ? status.comments() : ""
+                status.comments() != null ? status.comments() : "",
+                status.start_date(),
+                status.finish_date()
         );
     }
 
@@ -49,7 +53,9 @@ public class MyAnimeListStatusMapper {
                 response.numEpisodesWatched() != null ? response.numEpisodesWatched() : 0,
                 response.isRewatching() != null ? response.isRewatching() : false,
                 response.numTimesRewatched() != null ? response.numTimesRewatched() : 0,
-                response.comments() != null ? response.comments() : ""
+                response.comments() != null ? response.comments() : "",
+                response.startDate(),
+                response.finishDate()
         );
     }
 }

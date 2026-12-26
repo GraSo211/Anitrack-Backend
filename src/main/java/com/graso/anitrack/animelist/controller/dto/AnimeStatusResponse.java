@@ -8,7 +8,9 @@ public record AnimeStatusResponse(
         int numEpisodes,
         boolean rewatching,
         int timesRewatched,
-        String comments
+        String comments,
+        String startDate,
+        String finishDate
 ) {
     public static AnimeStatusResponse from(AnimeStatus animeStatus) {
         return new AnimeStatusResponse(
@@ -17,7 +19,9 @@ public record AnimeStatusResponse(
                 animeStatus.numEpisodes(),
                 animeStatus.rewatching(),
                 animeStatus.timesRewatched(),
-                animeStatus.comments()
+                animeStatus.comments(),
+                animeStatus.startDate(),
+                animeStatus.finishDate()
         );
     }
 }

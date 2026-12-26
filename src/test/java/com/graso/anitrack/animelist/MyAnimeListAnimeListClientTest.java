@@ -34,21 +34,22 @@ class MyAnimeListAnimeListClientTest {
 
     @Test
     void formOnlyHasProvidedFields() {
-        assertThat(MyAnimeListAnimeListClient.toForm(new ListStatusUpdate(null, 8, null, null, null, null)))
+        assertThat(MyAnimeListAnimeListClient.toForm(new ListStatusUpdate(null, 8, null, null, null, null, null, null)))
                 .isEqualTo(Map.of("score", List.of("8")));
     }
 
     @Test
     void formMapsMalNames() {
-        assertThat(MyAnimeListAnimeListClient.toForm(new ListStatusUpdate("completed", 9, 12, true, 1, "nota")))
+        assertThat(MyAnimeListAnimeListClient.toForm(new ListStatusUpdate("completed", 9, 12, true, 1, "nota", "2026-12-01", "")))
                 .isEqualTo(Map.of("status", List.of("completed"), "score", List.of("9"),
                         "num_watched_episodes", List.of("12"), "is_rewatching", List.of("true"),
-                        "num_times_rewatched", List.of("1"), "comments", List.of("nota")));
+                        "num_times_rewatched", List.of("1"), "comments", List.of("nota"),
+                        "start_date", List.of("2026-12-01"), "finish_date", List.of("")));
     }
 
     @Test
     void emptyCommentsAreSent() {
-        assertThat(MyAnimeListAnimeListClient.toForm(new ListStatusUpdate(null, null, null, null, null, "")))
+        assertThat(MyAnimeListAnimeListClient.toForm(new ListStatusUpdate(null, null, null, null, null, "", null, null)))
                 .isEqualTo(Map.of("comments", List.of("")));
     }
 
@@ -56,11 +57,12 @@ class MyAnimeListAnimeListClientTest {
     void statusAsksForDetails() {
         var client = answering(HttpStatus.OK, """
                 {"id":5,"title":"X","my_list_status":{"status":"completed","score":9,"num_episodes_watched":12,
-                 "is_rewatching":false,"num_times_rewatched":2,"comments":"nota"}}""");
+                 "is_rewatching":false,"num_times_rewatched":2,"comments":"nota",
+                 "start_date":"2026-12-01","finish_date":"2026-12"}}""");
 
-        assertThat(client.getAnimeStatus("t", 5)).isEqualTo(new AnimeStatus("completed", 9, 12, false, 2, "nota"));
+        assertThat(client.getAnimeStatus("t", 5)).isEqualTo(new AnimeStatus("completed", 9, 12, false, 2, "nota", "2026-12-01", "2026-12"));
         assertThat(sent.url().getPath()).isEqualTo("/v2/anime/5");
-        assertThat(sent.url().getQuery()).isEqualTo("fields=my_list_status{num_times_rewatched,comments}");
+        assertThat(sent.url().getQuery()).isEqualTo("fields=my_list_status{num_times_rewatched,comments,start_date,finish_date}");
     }
 
     @Test
@@ -68,8 +70,8 @@ class MyAnimeListAnimeListClientTest {
         var client = answering(HttpStatus.OK, """
                 {"status":"completed","score":9,"num_episodes_watched":12,"is_rewatching":false,"num_times_rewatched":3}""");
 
-        assertThat(client.updateListStatus("t", 5, new ListStatusUpdate(null, 9, null, null, null, null)))
-                .isEqualTo(new AnimeStatus("completed", 9, 12, false, 3, ""));
+        assertThat(client.updateListStatus("t", 5, new ListStatusUpdate(null, 9, null, null, null, null, null, null)))
+                .isEqualTo(new AnimeStatus("completed", 9, 12, false, 3, "", null, null));
         assertThat(sent.method()).isEqualTo(HttpMethod.PATCH);
     }
 
