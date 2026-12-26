@@ -13,8 +13,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
 
 import java.net.URI;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HexFormat;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -74,6 +78,17 @@ public class MediaService {
             return true;
         } catch (MediaUnavailableException | MediaNotFoundException e) {
             return false;
+        }
+    }
+
+    /** Huella del contenido, para detectar archivos repetidos; vacía si no carga. */
+    public Optional<String> fingerprint(UUID token) {
+        try {
+            return Optional.of(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(fetch(token).bytes())));
+        } catch (MediaUnavailableException | MediaNotFoundException e) {
+            return Optional.empty();
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
         }
     }
 

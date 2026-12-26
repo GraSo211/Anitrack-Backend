@@ -994,4 +994,22 @@ public class AniListClient {
                                 n.name().alternative() == null ? java.util.stream.Stream.empty() : n.name().alternative().stream())
                         .filter(name -> name != null && !name.isBlank()).toList(), n.image().large()));
     }
+
+    /** Capturas de los episodios disponibles en streaming; vacío si el anime no tiene. */
+    public List<EpisodeThumbnail> findEpisodeThumbnails(int animeId) {
+        String query = """
+                query ($id: Int) {
+                  Media(id: $id, type: ANIME) {
+                    streamingEpisodes { title thumbnail }
+                  }
+                }
+                """;
+        var response = withRateLimitRetries(1, () -> executeQuery(query, Map.of("id", animeId), ResponseEpisodesAniListDto.class));
+        if (response == null || response.data() == null || response.data().media() == null
+                || response.data().media().streamingEpisodes() == null) {
+            return List.of();
+        }
+        return response.data().media().streamingEpisodes().stream()
+                .map(e -> new EpisodeThumbnail(e.title(), e.thumbnail())).toList();
+    }
 }
