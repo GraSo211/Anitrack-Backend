@@ -25,7 +25,6 @@ import java.util.stream.Collectors;
 public class ChallengeService {
 
     private static final Duration RETRY_UNAVAILABLE = Duration.ofMinutes(10);
-    private static final int ON_DEMAND_MATERIAL = 10;
 
     private final DailyChallengeRepository challengeRepository;
     private final GameMaterialRepository materialRepository;
@@ -111,7 +110,7 @@ public class ChallengeService {
         }
         Set<Integer> used = franchisesUsedOn(day);
         return selector.select(provider.get(), day, used).orElseGet(() -> {
-            materialService.collect(type, ON_DEMAND_MATERIAL, 0);
+            materialService.collectForOneDay(type);
             return selector.select(provider.get(), day, used).orElse(List.of());
         });
     }
