@@ -53,7 +53,7 @@ class SimilarAnimesTest {
         context = new AnnotationConfigApplicationContext();
         context.register(CacheConfiguration.class);
         context.registerBean(MethodValidationPostProcessor.class);
-        context.registerBean(AniListClient.class, () -> new AniListClient(webClient, new AniListAnimeMapper()));
+        context.registerBean(AniListClient.class, () -> new AniListClient(webClient, new AniListAnimeMapper(), com.graso.anitrack.anime.client.anilist.AniListResponseCache.disabled()));
         context.registerBean(AnimeService.class, () -> new AnimeService(
                 context.getBean(AniListClient.class), mock(HiddenAiringAnimeService.class)));
         context.registerBean(AnimeController.class, () -> new AnimeController(

@@ -42,7 +42,7 @@ class RecommendationsAniListTest {
                 .build();
         var context = new AnnotationConfigApplicationContext();
         context.register(CacheConfiguration.class);
-        context.registerBean(AniListClient.class, () -> new AniListClient(webClient, new AniListAnimeMapper()));
+        context.registerBean(AniListClient.class, () -> new AniListClient(webClient, new AniListAnimeMapper(), com.graso.anitrack.anime.client.anilist.AniListResponseCache.disabled()));
         context.refresh();
         return context;
     }
@@ -87,7 +87,7 @@ class RecommendationsAniListTest {
             WebClient webClient = new WebClientConfiguration().aniListWebClient().mutate()
                     .baseUrl("http://127.0.0.1:" + server.getAddress().getPort())
                     .build();
-            AniListClient client = new AniListClient(webClient, new AniListAnimeMapper());
+            AniListClient client = new AniListClient(webClient, new AniListAnimeMapper(), com.graso.anitrack.anime.client.anilist.AniListResponseCache.disabled());
 
             assertThat(client.findRecommendationsByMalIds(List.of(1))).hasSize(1);
         } finally {

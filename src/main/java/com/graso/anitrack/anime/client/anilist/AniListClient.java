@@ -14,6 +14,11 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
+import tools.jackson.databind.json.JsonMapper;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -24,12 +29,14 @@ import java.util.function.Supplier;
 @Slf4j
 @RequiredArgsConstructor
 public class AniListClient {
+    private static final JsonMapper MAPPER = JsonMapper.builder().build();
     private static final int KIDS_TAG_MIN_RANK = 80;
 
     private final WebClient aniListWebClient;
     private final AniListAnimeMapper aniListAnimeMapper;
+    private final AniListResponseCache responseCache;
 
-    @Value("${anitrack.anilist.releasing.sleep-ms:1500}")
+    @Value("${anitrack.anilist.releasing.sleep-ms:2500}")
     private long releasingSleepMs;
 
     @Value("${anitrack.anilist.releasing.max-pages:100}")
@@ -42,14 +49,30 @@ public class AniListClient {
     private int maxRetriesPerPage;
 
     private <T> T executeQuery(String query, Map<String, Object> variables, Class<T> responseType) {
-        PostQueryDto body = new PostQueryDto(query, variables);
-        return aniListWebClient
+        return executeQuery(query, variables, variables, responseType);
+    }
+
+    /** @param identity lo que distingue a esta consulta de otras, si las variables cambian en cada llamada */
+    private <T> T executeQuery(String query, Map<String, Object> variables, Map<String, Object> identity, Class<T> responseType) {
+        // los horarios de emisión cambian seguido; el resto casi nunca
+        Duration freshFor = query.contains("iring") ? Duration.ofHours(1) : Duration.ofHours(12);
+        String json = responseCache.get(fingerprint(query, identity), freshFor, () -> aniListWebClient
                 .post()
                 .uri("")
-                .bodyValue(body)
+                .bodyValue(new PostQueryDto(query, variables))
                 .retrieve()
-                .bodyToMono(responseType)
-                .block(Duration.ofSeconds(10));
+                .bodyToMono(String.class)
+                .block(Duration.ofSeconds(10)));
+        return json == null ? null : MAPPER.readValue(json, responseType);
+    }
+
+    private static String fingerprint(String query, Map<String, Object> identity) {
+        try {
+            byte[] text = (query + MAPPER.writeValueAsString(new TreeMap<>(identity == null ? Map.of() : identity))).getBytes(StandardCharsets.UTF_8);
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     static final String ANIME_MEDIA_FIELDS = """
@@ -626,6 +649,8 @@ public class AniListClient {
             if (page.airingSchedules() != null) {
                 for (var schedule : page.airingSchedules()) {
                     var media = schedule.media();
+                    // una respuesta guardada puede incluir episodios que ya salieron
+                    if (schedule.airingAt() <= now) continue;
                     if (media == null || media.isAdult()) continue;
                     if (media.tags() != null && media.tags().stream().anyMatch(t -> "Kids".equals(t.name()) && t.rank() != null && t.rank() >= KIDS_TAG_MIN_RANK)) continue;
                     byMedia.putIfAbsent(media.id(), aniListAnimeMapper.toAnimeReleasing(schedule));
@@ -640,7 +665,7 @@ public class AniListClient {
 
     private ResponseReleasingAnimesAniListDto fetchReleasingPage(String query, int page, long from, long to) {
         return withRateLimitRetries(page, () -> executeQuery(query,
-                Map.of("page", page, "perPage", 50, "from", from, "to", to), ResponseReleasingAnimesAniListDto.class));
+                Map.of("page", page, "perPage", 50, "from", from, "to", to), Map.of("page", page), ResponseReleasingAnimesAniListDto.class));
     }
 
     private <T> T withRateLimitRetries(int page, Supplier<T> request) {

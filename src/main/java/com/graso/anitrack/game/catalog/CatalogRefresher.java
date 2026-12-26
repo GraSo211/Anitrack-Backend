@@ -28,7 +28,7 @@ public class CatalogRefresher {
 
     @Value("${anitrack.games.catalog-pages:20}")
     private int pages;
-    @Value("${anitrack.games.catalog-sleep-ms:1500}")
+    @Value("${anitrack.games.catalog-sleep-ms:2500}")
     private long sleepMs;
 
     public boolean isEmpty() {

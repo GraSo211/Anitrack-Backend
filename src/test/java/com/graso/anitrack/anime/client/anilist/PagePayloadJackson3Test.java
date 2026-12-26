@@ -33,4 +33,11 @@ class PagePayloadJackson3Test {
         assertThat(page.page()).isEqualTo(3);
         assertThat(page.items()).hasSize(1);
     }
+
+    @Test
+    void decodesBatchPayload() {
+        String json = "{\"data\":{\"Page\":{\"media\":[{\"id\":1,\"idMal\":1}]}}}";
+        var dto = mapper.readValue(json, com.graso.anitrack.anime.client.anilist.dto.ResponseBatchAniListDto.class);
+        assertThat(dto.data().page().media()).hasSize(1);
+    }
 }

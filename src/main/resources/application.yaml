@@ -1,6 +1,11 @@
 spring:
   application:
     name: AniTrack
+  task:
+    scheduling:
+      pool:
+        # la carga de material tarda minutos y no debe frenar al resto
+        size: 2
   docker:
     compose:
       enabled: false
@@ -54,7 +59,8 @@ anitrack:
     root-username: ${ADMIN_ROOT_USERNAME:graso}
   anilist:
     releasing:
-      sleep-ms: 1500
+      # AniList admite 30 consultas por minuto
+      sleep-ms: 2500
       max-pages: 100
       retry-after-429-ms: 60000
       max-retries-per-page: 3
