@@ -4,12 +4,17 @@ import com.graso.anitrack.game.model.*;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 /** De dónde sale el material de un juego y cómo se arma con él una ronda. */
 public interface MaterialProvider {
 
     /** @param difficulty {@code null}: cualquiera de los animes que pueden salir en un reto */
     record RoundPlan(Difficulty difficulty, int materials) {
+    }
+
+    /** Lo que ve el admin para decidir. */
+    record Preview(String label, List<UUID> images) {
     }
 
     GameType type();
@@ -24,6 +29,8 @@ public interface MaterialProvider {
 
     /** Si sus archivos cargan en este momento. */
     boolean isUsable(String payload);
+
+    Preview preview(String payload);
 
     List<RoundPlan> plan();
 

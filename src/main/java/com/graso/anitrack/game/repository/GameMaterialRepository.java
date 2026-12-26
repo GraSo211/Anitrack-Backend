@@ -12,6 +12,8 @@ import java.util.UUID;
 public interface GameMaterialRepository extends JpaRepository<GameMaterial, UUID> {
     List<GameMaterial> findByGameTypeAndStatusNot(GameType gameType, MaterialStatus excluded);
 
+    List<GameMaterial> findByGameTypeAndStatus(GameType gameType, MaterialStatus status);
+
     List<GameMaterial> findByGameType(GameType gameType);
 
     List<GameMaterial> findByLastUsedOn(LocalDate day);

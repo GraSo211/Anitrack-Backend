@@ -52,6 +52,12 @@ public class CharactersMaterialProvider implements MaterialProvider {
     }
 
     @Override
+    public Preview preview(String payload) {
+        Item item = GameJson.read(payload, Item.class);
+        return new Preview(item.name(), List.of(item.media()));
+    }
+
+    @Override
     public List<RoundPlan> plan() {
         return GameRules.CHARACTER_ROUNDS.stream().map(d -> new RoundPlan(d, GameRules.PORTRAITS)).toList();
     }

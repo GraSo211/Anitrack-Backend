@@ -7,6 +7,7 @@ import com.graso.anitrack.game.material.MaterialService;
 import com.graso.anitrack.game.model.*;
 import com.graso.anitrack.game.repository.DailyChallengeRepository;
 import com.graso.anitrack.game.repository.GameMaterialRepository;
+import com.graso.anitrack.game.repository.GamePlayRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -28,6 +29,7 @@ public class ChallengeService {
 
     private final DailyChallengeRepository challengeRepository;
     private final GameMaterialRepository materialRepository;
+    private final GamePlayRepository playRepository;
     private final MaterialService materialService;
     private final RoundSelector selector;
     private final CatalogService catalog;
@@ -63,6 +65,45 @@ public class ChallengeService {
         }
     }
 
+    /**
+     * Cambia una ronda por otro material de la misma dificultad.
+     *
+     * @throws IllegalStateException si el reto ya se puede jugar o no hay con qué cambiarla
+     */
+    public synchronized void replaceRound(UUID roundId) {
+        DailyChallenge challenge = challengeRepository.findByRoundId(roundId)
+                .orElseThrow(() -> new IllegalArgumentException("Esa ronda no existe"));
+        requireReplaceable(challenge);
+        ChallengeRound round = challenge.getRounds().stream().filter(r -> r.getId().equals(roundId)).findFirst().orElseThrow();
+        MaterialProvider provider = materialService.provider(challenge.getGameType()).orElseThrow();
+        // las franquicias del día incluyen la de esta ronda: así no vuelve a salir lo mismo
+        SelectedRound replacement = selector.selectOne(provider, provider.plan().get(round.getPosition()),
+                        challenge.getDay(), franchisesUsedOn(challenge.getDay()))
+                .orElseThrow(() -> new IllegalStateException("No hay otro material disponible"));
+        transactionTemplate.executeWithoutResult(status -> storeReplacement(challenge, round, replacement));
+    }
+
+    private void storeReplacement(DailyChallenge challenge, ChallengeRound round, SelectedRound replacement) {
+        requireReplaceable(challenge);
+        List<GameMaterial> released = materialRepository.findAllById(round.materials());
+        released.forEach(GameMaterial::release);
+        replacement.materials().forEach(m -> m.markUsed(challenge.getDay()));
+        materialRepository.saveAll(released);
+        materialRepository.saveAll(replacement.materials());
+        round.replace(replacement.automatic(), replacement.payload(), replacement.materialIds());
+        challengeRepository.save(challenge);
+    }
+
+    public boolean isReplaceable(DailyChallenge challenge) {
+        return challenge.getDay().isAfter(clock.today()) && !playRepository.existsByChallengeId(challenge.getId());
+    }
+
+    private void requireReplaceable(DailyChallenge challenge) {
+        if (!isReplaceable(challenge)) {
+            throw new IllegalStateException("Ese reto ya se puede jugar: no se puede cambiar");
+        }
+    }
+
     private List<SelectedRound> findRounds(GameType type, LocalDate day) {
         Optional<MaterialProvider> provider = materialService.provider(type);
         if (provider.isEmpty()) {
@@ -89,7 +130,7 @@ public class ChallengeService {
         }
         challenge.markChecked(clock.now());
         for (SelectedRound round : rounds) {
-            challenge.addRound(round.difficulty(), round.automatic(), round.payload());
+            challenge.addRound(round.difficulty(), round.automatic(), round.payload(), round.materialIds());
             round.materials().forEach(m -> m.markUsed(day));
             materialRepository.saveAll(round.materials());
         }

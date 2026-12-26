@@ -38,6 +38,11 @@ public class AnidleMaterialProvider implements MaterialProvider {
     }
 
     @Override
+    public Preview preview(String payload) {
+        return new Preview(null, List.of());
+    }
+
+    @Override
     public List<RoundPlan> plan() {
         return List.of(new RoundPlan(null, 1));
     }

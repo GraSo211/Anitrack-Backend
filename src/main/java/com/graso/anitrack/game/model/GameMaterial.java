@@ -41,6 +41,11 @@ public class GameMaterial {
         lastUsedOn = day;
     }
 
+    /** Vuelve a estar disponible: al final no salió en ningún reto. */
+    public void release() {
+        lastUsedOn = null;
+    }
+
     public void changeStatus(MaterialStatus newStatus) {
         status = newStatus;
     }

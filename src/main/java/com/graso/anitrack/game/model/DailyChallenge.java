@@ -43,7 +43,11 @@ public class DailyChallenge {
     }
 
     public void addRound(Difficulty difficulty, boolean automatic, String payload) {
-        rounds.add(new ChallengeRound(this, rounds.size(), difficulty, automatic, payload));
+        addRound(difficulty, automatic, payload, List.of());
+    }
+
+    public void addRound(Difficulty difficulty, boolean automatic, String payload, List<UUID> materialIds) {
+        rounds.add(new ChallengeRound(this, rounds.size(), difficulty, automatic, payload, materialIds));
     }
 
     public void markChecked(Instant now) {

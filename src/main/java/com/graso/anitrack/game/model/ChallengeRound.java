@@ -5,6 +5,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.util.List;
 import java.util.UUID;
 
 @Getter
@@ -29,20 +30,35 @@ public class ChallengeRound {
     /** Copia del material al armar el reto: los cambios posteriores del banco no lo afectan. */
     @Column(nullable = false, columnDefinition = "TEXT")
     private String payload;
+    /** Material usado, para poder devolverlo al banco si se cambia la ronda. */
+    @Convert(converter = StringListConverter.class)
+    @Column(columnDefinition = "TEXT")
+    private List<String> materialIds;
 
-    ChallengeRound(DailyChallenge challenge, int position, Difficulty difficulty, boolean automatic, String payload) {
+    ChallengeRound(DailyChallenge challenge, int position, Difficulty difficulty, boolean automatic, String payload,
+                   List<UUID> materialIds) {
         this.id = UUID.randomUUID();
         this.challenge = challenge;
         this.position = position;
         this.difficulty = difficulty;
         this.automatic = automatic;
         this.payload = payload;
+        this.materialIds = asText(materialIds);
     }
 
-    public void replace(boolean newAutomatic, String newPayload) {
+    public void replace(boolean newAutomatic, String newPayload, List<UUID> newMaterialIds) {
         automatic = newAutomatic;
         payload = newPayload;
+        materialIds = asText(newMaterialIds);
         voided = false;
+    }
+
+    public List<UUID> materials() {
+        return materialIds.stream().map(UUID::fromString).toList();
+    }
+
+    private static List<String> asText(List<UUID> ids) {
+        return ids.stream().map(UUID::toString).toList();
     }
 
     public void markVoided() {

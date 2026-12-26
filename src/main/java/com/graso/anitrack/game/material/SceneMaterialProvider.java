@@ -67,6 +67,11 @@ public class SceneMaterialProvider implements MaterialProvider {
     }
 
     @Override
+    public Preview preview(String payload) {
+        return new Preview(null, frames(payload));
+    }
+
+    @Override
     public List<RoundPlan> plan() {
         return GameRules.LEVEL_ROUNDS.stream().map(d -> new RoundPlan(d, 1)).toList();
     }

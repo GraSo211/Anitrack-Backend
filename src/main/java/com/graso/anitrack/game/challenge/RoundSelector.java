@@ -30,19 +30,18 @@ public class RoundSelector {
         Picker picker = new Picker(provider, day, usedFranchises);
         List<SelectedRound> rounds = new ArrayList<>();
         for (RoundPlan plan : provider.plan()) {
-            List<GameMaterial> chosen = new ArrayList<>();
-            for (int i = 0; i < plan.materials(); i++) {
-                Optional<GameMaterial> next = picker.pick(plan.difficulty());
-                if (next.isEmpty()) {
-                    return Optional.empty();
-                }
-                chosen.add(next.get());
+            Optional<SelectedRound> round = picker.pickRound(plan);
+            if (round.isEmpty()) {
+                return Optional.empty();
             }
-            rounds.add(new SelectedRound(plan.difficulty(),
-                    chosen.stream().anyMatch(m -> m.getStatus() != MaterialStatus.APPROVED),
-                    provider.roundPayload(chosen), chosen));
+            rounds.add(round.get());
         }
         return Optional.of(rounds);
+    }
+
+    /** Una sola ronda, para cambiar otra ya elegida. */
+    public Optional<SelectedRound> selectOne(MaterialProvider provider, RoundPlan plan, LocalDate day, Set<Integer> usedFranchises) {
+        return new Picker(provider, day, usedFranchises).pickRound(plan);
     }
 
     private class Picker {
@@ -63,7 +62,21 @@ public class RoundSelector {
             Collections.shuffle(available, Random.from(random));
         }
 
-        Optional<GameMaterial> pick(Difficulty difficulty) {
+        Optional<SelectedRound> pickRound(RoundPlan plan) {
+            List<GameMaterial> chosen = new ArrayList<>();
+            for (int i = 0; i < plan.materials(); i++) {
+                Optional<GameMaterial> next = pick(plan.difficulty());
+                if (next.isEmpty()) {
+                    return Optional.empty();
+                }
+                chosen.add(next.get());
+            }
+            return Optional.of(new SelectedRound(plan.difficulty(),
+                    chosen.stream().anyMatch(m -> m.getStatus() != MaterialStatus.APPROVED),
+                    provider.roundPayload(chosen), chosen));
+        }
+
+        private Optional<GameMaterial> pick(Difficulty difficulty) {
             Predicate<GameMaterial> approved = m -> m.getStatus() == MaterialStatus.APPROVED;
             Predicate<GameMaterial> pending = m -> m.getStatus() == MaterialStatus.PENDING;
             Predicate<GameMaterial> rested = m -> m.getLastUsedOn() == null || !m.getLastUsedOn().isAfter(restedSince);
