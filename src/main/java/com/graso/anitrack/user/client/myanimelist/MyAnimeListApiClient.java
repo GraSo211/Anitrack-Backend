@@ -34,9 +34,6 @@ public class MyAnimeListApiClient {
             String redirectUri,
             String codeVerifier
     ) {
-        log.info("Token exchange: clientId={}, code={}, redirectUri={}, codeVerifier={}",
-                clientId, code, redirectUri, codeVerifier);
-
         try {
             String formBody = "client_id=" + URLEncoder.encode(clientId, StandardCharsets.UTF_8)
                     + "&client_secret=" + URLEncoder.encode(clientSecret, StandardCharsets.UTF_8)
@@ -44,9 +41,6 @@ public class MyAnimeListApiClient {
                     + "&code=" + URLEncoder.encode(code, StandardCharsets.UTF_8)
                     + "&redirect_uri=" + URLEncoder.encode(redirectUri, StandardCharsets.UTF_8)
                     + "&code_verifier=" + URLEncoder.encode(codeVerifier, StandardCharsets.UTF_8);
-
-            log.info("Form body (masked): client_id={}&client_secret=***&grant_type=authorization_code&code={}&redirect_uri={}&code_verifier={}",
-                    clientId, code, URLEncoder.encode(redirectUri, StandardCharsets.UTF_8), URLEncoder.encode(codeVerifier, StandardCharsets.UTF_8));
 
             URL url = URI.create("https://myanimelist.net/v1/oauth2/token").toURL();
             HttpURLConnection conn = (HttpURLConnection) url.openConnection();
@@ -69,7 +63,6 @@ public class MyAnimeListApiClient {
                 try (BufferedReader br = new BufferedReader(
                         new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8))) {
                     String json = br.lines().collect(Collectors.joining());
-                    log.info("MAL success response: {}", json);
                     return objectMapper.readValue(json, ResponseTokenRequest.class);
                 }
             } else {

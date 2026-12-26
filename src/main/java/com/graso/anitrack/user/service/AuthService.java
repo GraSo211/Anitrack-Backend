@@ -80,9 +80,6 @@ public class AuthService {
                         + "&code_challenge=" + codeChallenge
                         + "&code_challenge_method=plain";
 
-        log.info("Auth URL: {}", url);
-        log.info("codeVerifier: {}, codeChallenge: {}", codeVerifier, codeChallenge);
-
         return url;
     }
 
