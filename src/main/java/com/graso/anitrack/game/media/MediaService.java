@@ -21,8 +21,10 @@ import java.util.Collection;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
+import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.regex.Pattern;
 
 /** Descarga los archivos de los retos y los entrega sin revelar de dónde salen. */
@@ -36,6 +38,7 @@ public class MediaService {
     private static final long CACHE_BYTES = 50L * 1024 * 1024;
     private static final long SONGS_BYTES = 20L * 1024 * 1024;
     private static final Pattern TOKEN = Pattern.compile("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}");
+    private static final int PREPARED_TOGETHER = 3;
     private static final int FAILURES_TO_VOID = 3;
     private static final Duration BETWEEN_FAILURES = Duration.ofMinutes(5);
 
@@ -102,17 +105,22 @@ public class MediaService {
                 .filter(token -> cache.getIfPresent(token) == null).forEach(this::isReachable);
     }
 
-    /** Va preparando unos recortes, de a uno y sin hacer esperar a nadie. */
+    /** Va preparando unos recortes en ese orden, varios a la vez y sin hacer esperar a nadie. */
     public void prepare(List<UUID> tokens) {
-        Thread.ofVirtual().name("recap-music").start(() -> {
-            for (UUID token : tokens) {
-                try {
-                    if (cache.getIfPresent(token) == null) isReachable(token);
-                } catch (RuntimeException e) {
-                    // se intenta de nuevo cuando alguien lo pida
-                }
+        Queue<UUID> pending = new ConcurrentLinkedQueue<>(tokens);
+        for (int i = 0; i < Math.min(PREPARED_TOGETHER, tokens.size()); i++) {
+            Thread.ofVirtual().name("recap-music").start(() -> prepareAll(pending));
+        }
+    }
+
+    private void prepareAll(Queue<UUID> pending) {
+        for (UUID token = pending.poll(); token != null; token = pending.poll()) {
+            try {
+                if (cache.getIfPresent(token) == null) isReachable(token);
+            } catch (RuntimeException e) {
+                // se intenta de nuevo cuando alguien lo pida
             }
-        });
+        }
     }
 
     /** Para elegir material: solo comprueba, no cuenta como falla. */

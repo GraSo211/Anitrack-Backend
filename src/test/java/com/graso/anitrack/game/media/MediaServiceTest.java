@@ -164,4 +164,18 @@ class MediaServiceTest extends GameIntegrationTest {
     private List<ChallengeRound> rounds() {
         return challengeRepository.findByGameTypeAndDay(GameType.CHARACTERS, TODAY).orElseThrow().getRounds();
     }
+
+    @Test
+    void preparesSeveralClipsAtOnce() {
+        contentType = "audio/ogg";
+        var together = new java.util.concurrent.CountDownLatch(2);
+        var done = new java.util.concurrent.CountDownLatch(2);
+        when(clipper.clip(any(), anyInt())).thenAnswer(i -> {
+            together.countDown();
+            if (together.await(5, java.util.concurrent.TimeUnit.SECONDS)) done.countDown();
+            return new byte[]{1};
+        });
+        service.prepare(List.of(service.sharedClip("https://a.animethemes.moe/p1.ogg", 40), service.sharedClip("https://a.animethemes.moe/p2.ogg", 40)));
+        assertThat(org.assertj.core.api.Assertions.catchThrowable(() -> assertThat(done.await(8, java.util.concurrent.TimeUnit.SECONDS)).isTrue())).isNull();
+    }
 }
