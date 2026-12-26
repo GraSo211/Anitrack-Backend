@@ -138,4 +138,32 @@ class PublicProfileTest extends GameIntegrationTest {
         mvc.perform(put("/api/v1/profile").cookie(TOKEN).contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest());
     }
+
+    private org.springframework.test.web.servlet.ResultActions save(String body) throws Exception {
+        return mvc.perform(put("/api/v1/profile").cookie(TOKEN).contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    @Test
+    void favoritesShowAtOnceAndSurviveOtherChanges() throws Exception {
+        share(true);
+        mvc.perform(get("/api/v1/profiles/graso")).andExpect(jsonPath("$.list.favorites").isEmpty());
+
+        save("{\"showGames\":true,\"favorites\":[20,20,99]}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.favorites", org.hamcrest.Matchers.contains(20, 99)));
+        mvc.perform(get("/api/v1/profiles/graso")).andExpect(jsonPath("$.list.favorites.length()").value(1))
+                .andExpect(jsonPath("$.list.favorites[0].title").value("Naruto"));
+
+        share(false);
+        mvc.perform(get("/api/v1/profile").cookie(TOKEN)).andExpect(jsonPath("$.favorites", org.hamcrest.Matchers.contains(20, 99)));
+
+        save("{\"showGames\":true,\"favorites\":[]}").andExpect(jsonPath("$.favorites").isEmpty());
+        mvc.perform(get("/api/v1/profiles/graso")).andExpect(jsonPath("$.list.favorites").isEmpty());
+    }
+
+    @Test
+    void rejectsTooManyOrInvalidFavorites() throws Exception {
+        save("{\"showGames\":true,\"favorites\":[1,2,3,4,5,6,7]}").andExpect(status().isBadRequest());
+        save("{\"showGames\":true,\"favorites\":[0]}").andExpect(status().isBadRequest());
+        save("{\"showGames\":true,\"favorites\":[null]}").andExpect(status().isBadRequest());
+    }
 }

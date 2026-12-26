@@ -6,11 +6,14 @@ import com.graso.anitrack.publiclist.PublicDataException;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -19,7 +22,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class PublicProfileController {
 
-    public record ShareRequest(@NotNull Boolean showGames) {
+    public record ShareRequest(@NotNull Boolean showGames, @Size(max = 6) List<@NotNull @Positive Integer> favorites) {
     }
 
     private final PublicProfileService service;
@@ -36,7 +39,7 @@ public class PublicProfileController {
 
     @PutMapping("/profile")
     public Settings share(@CookieValue("access_token") String token, @Valid @RequestBody ShareRequest request) {
-        return service.share(token, request.showGames());
+        return service.share(token, request.showGames(), request.favorites());
     }
 
     @DeleteMapping("/profile")

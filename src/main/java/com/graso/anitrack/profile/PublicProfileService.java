@@ -19,7 +19,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class PublicProfileService {
 
-    public record Settings(String username, boolean enabled, boolean showGames) {
+    public record Settings(String username, boolean enabled, boolean showGames, List<Integer> favorites) {
     }
 
     /** {@code list} es null si la lista es privada; {@code games}, si no jugó o prefirió no mostrarlo. */
@@ -44,23 +44,25 @@ public class PublicProfileService {
     public Settings settings(String token) {
         MalIdentity owner = identityResolver.resolve(token);
         return repository.findById(owner.id())
-                .map(profile -> share(owner, profile.isShowGames()))
-                .orElseGet(() -> new Settings(owner.username(), false, true));
+                .map(profile -> share(owner, profile.isShowGames(), null))
+                .orElseGet(() -> new Settings(owner.username(), false, true, List.of()));
     }
 
-    public Settings share(String token, boolean showGames) {
-        return share(identityResolver.resolve(token), showGames);
+    /** @param favorites null deja los que había */
+    public Settings share(String token, boolean showGames, List<Integer> favorites) {
+        return share(identityResolver.resolve(token), showGames, favorites);
     }
 
-    private Settings share(MalIdentity owner, boolean showGames) {
-        transaction.executeWithoutResult(status -> {
+    private Settings share(MalIdentity owner, boolean showGames, List<Integer> favorites) {
+        return transaction.execute(status -> {
             repository.releaseName(PublicProfile.key(owner.username()), owner.id());
             PublicProfile profile = repository.findById(owner.id())
                     .orElseGet(() -> new PublicProfile(owner.id(), Instant.now()));
             profile.update(owner.username(), owner.picture(), showGames);
+            if (favorites != null) profile.chooseFavorites(favorites);
             repository.save(profile);
+            return new Settings(owner.username(), true, showGames, profile.getFavorites());
         });
-        return new Settings(owner.username(), true, showGames);
     }
 
     public void hide(String token) {
@@ -77,7 +79,7 @@ public class PublicProfileService {
 
     private ListSummary list(PublicProfile profile) {
         try {
-            return summaries.summarize(profile.getUsernameKey());
+            return summaries.summarize(profile.getUsernameKey(), profile.getFavorites());
         } catch (PublicDataException e) {
             if (e.getStatus() == HttpStatus.FORBIDDEN) return null;
             throw e;

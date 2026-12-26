@@ -15,6 +15,8 @@ public record ListSummary(
         /** Cuántos animes tienen cada nota, del 1 al 10. */
         List<Integer> scores,
         List<GenreCount> genres,
+        /** Los que eligió su dueño, en su orden. */
+        List<Title> favorites,
         List<Title> topRated,
         List<Title> watching
 ) {
@@ -30,7 +32,7 @@ public record ListSummary(
     public record Title(int id, String title, String cover, int score, int episodesWatched, int episodes) {
     }
 
-    public static ListSummary of(List<PublicListEntry> entries) {
+    public static ListSummary of(List<PublicListEntry> entries, List<Integer> favorites) {
         List<PublicListEntry> list = entries.stream().filter(entry -> !entry.adult()).toList();
         Map<String, Long> byStatus = list.stream().filter(entry -> entry.status() != null)
                 .collect(Collectors.groupingBy(PublicListEntry::status, Collectors.counting()));
@@ -46,6 +48,8 @@ public record ListSummary(
                 IntStream.rangeClosed(1, 10)
                         .mapToObj(score -> (int) scored.stream().filter(entry -> entry.score() == score).count()).toList(),
                 genres(list),
+                favorites.stream().flatMap(id -> list.stream().filter(entry -> entry.id() == id).limit(1))
+                        .map(ListSummary::title).toList(),
                 showcase(scored, Comparator.comparing(PublicListEntry::score, Comparator.reverseOrder())
                         .thenComparing(PublicListEntry::title)),
                 showcase(list.stream().filter(entry -> "watching".equals(entry.status())).toList(),
@@ -65,7 +69,11 @@ public record ListSummary(
 
     private static List<Title> showcase(List<PublicListEntry> list, Comparator<PublicListEntry> order) {
         return list.stream().sorted(order).limit(SHOWCASE)
-                .map(e -> new Title(e.id(), e.title(), e.cover(), e.score(), e.episodesWatched(), e.episodes())).toList();
+                .map(ListSummary::title).toList();
+    }
+
+    private static Title title(PublicListEntry e) {
+        return new Title(e.id(), e.title(), e.cover(), e.score(), e.episodesWatched(), e.episodes());
     }
 
     private static int count(Map<String, Long> byStatus, String status) {
