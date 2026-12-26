@@ -1,5 +1,7 @@
 package com.graso.anitrack.calendar;
 
+import com.graso.anitrack.publiclist.PublicDataException;
+import com.graso.anitrack.publiclist.PublicListClient;
 import com.graso.anitrack.anime.model.AiringSchedule;
 import com.graso.anitrack.anime.model.AnimeReleasing;
 import com.graso.anitrack.anime.model.MediaTitle;
@@ -71,7 +73,7 @@ class CalendarServiceTest {
 
     @Test
     void withoutScheduleItFailsInsteadOfClearingTheCalendar() {
-        assertThatThrownBy(() -> feed(Set.of(20))).isInstanceOfSatisfying(CalendarException.class,
+        assertThatThrownBy(() -> feed(Set.of(20))).isInstanceOfSatisfying(PublicDataException.class,
                 e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
     }
 
@@ -79,6 +81,6 @@ class CalendarServiceTest {
     void aFailingScheduleIsUnavailable() {
         when(lists.findWatchingIds("graso")).thenReturn(Set.of(20));
         when(animes.getReleasingAnimes()).thenThrow(new IllegalStateException("AniList"));
-        assertThatThrownBy(() -> service.buildFeed("graso")).isInstanceOf(CalendarException.class);
+        assertThatThrownBy(() -> service.buildFeed("graso")).isInstanceOf(PublicDataException.class);
     }
 }

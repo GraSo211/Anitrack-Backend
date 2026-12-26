@@ -1,13 +1,13 @@
-package com.graso.anitrack.calendar;
+package com.graso.anitrack.publiclist;
 
 import lombok.Getter;
 import org.springframework.http.HttpStatus;
 
 @Getter
-public class CalendarException extends RuntimeException {
+public class PublicDataException extends RuntimeException {
     private final HttpStatus status;
 
-    public CalendarException(HttpStatus status, String message) {
+    public PublicDataException(HttpStatus status, String message) {
         super(message);
         this.status = status;
     }

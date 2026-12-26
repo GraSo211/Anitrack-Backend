@@ -1,5 +1,6 @@
 package com.graso.anitrack.calendar;
 
+import com.graso.anitrack.publiclist.PublicDataException;
 import com.graso.anitrack.config.GlobalExceptionHandler;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -30,7 +31,7 @@ class CalendarControllerTest {
 
     @Test
     void aCalendarClientThatAcceptsOnlyCalendarsGetsTheErrorStatus() throws Exception {
-        when(service.buildFeed("graso")).thenThrow(new CalendarException(HttpStatus.FORBIDDEN, "La lista es privada"));
+        when(service.buildFeed("graso")).thenThrow(new PublicDataException(HttpStatus.FORBIDDEN, "La lista es privada"));
         mvc.perform(get("/api/v1/calendar/graso.ics").accept("text/calendar")).andExpect(status().isForbidden());
     }
 

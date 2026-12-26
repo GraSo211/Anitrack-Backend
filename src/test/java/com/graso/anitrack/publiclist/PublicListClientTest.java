@@ -1,4 +1,4 @@
-package com.graso.anitrack.calendar;
+package com.graso.anitrack.publiclist;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -10,6 +10,8 @@ import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeoutException;
 
@@ -44,7 +46,7 @@ class PublicListClientTest {
     @CsvSource({"404,404", "403,403", "401,503", "429,503", "500,503"})
     void tellsApartMissingPrivateAndUnavailable(int fromMal, int expected) {
         assertThatThrownBy(() -> answering(fromMal, "{}").findWatchingIds("graso"))
-                .isInstanceOfSatisfying(CalendarException.class,
+                .isInstanceOfSatisfying(PublicDataException.class,
                         e -> assertThat(e.getStatus().value()).isEqualTo(expected));
     }
 
@@ -54,7 +56,27 @@ class PublicListClientTest {
                 .exchangeFunction(request -> Mono.error(new TimeoutException())).build(), "app-id");
 
         assertThatThrownBy(() -> client.findWatchingIds("graso"))
-                .isInstanceOfSatisfying(CalendarException.class,
+                .isInstanceOfSatisfying(PublicDataException.class,
                         e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
+    }
+
+    @Test
+    void readsTheWholeListPageByPage() {
+        List<String> queries = new ArrayList<>();
+        var client = new PublicListClient(WebClient.builder().baseUrl("https://mal.test").exchangeFunction(request -> {
+            queries.add(request.url().getQuery());
+            boolean first = queries.size() == 1;
+            return Mono.just(ClientResponse.create(HttpStatus.OK).header(HttpHeaders.CONTENT_TYPE, "application/json").body("""
+                    {"data":[{"node":{"id":%d,"title":"X","main_picture":{"medium":"m","large":"l"},"genres":[{"id":1,"name":"Action"}],
+                     "num_episodes":12,"average_episode_duration":1440,"nsfw":"white"},
+                     "list_status":{"status":"completed","score":9,"num_episodes_watched":12,"updated_at":"2026-01-01T00:00:00+00:00"}}],
+                     "paging":{%s}}""".formatted(queries.size(), first ? "\"next\":\"https://otro.sitio/x\"" : "")).build());
+        }).build(), "app-id");
+
+        assertThat(client.readList("graso")).containsExactly(
+                new PublicListEntry(1, "X", "l", List.of("Action"), 12, 1440, false, "completed", 9, 12, "2026-01-01T00:00:00+00:00"),
+                new PublicListEntry(2, "X", "l", List.of("Action"), 12, 1440, false, "completed", 9, 12, "2026-01-01T00:00:00+00:00"));
+        assertThat(queries.get(0)).contains("offset=0", "fields=list_status,genres,num_episodes,average_episode_duration,nsfw");
+        assertThat(queries.get(1)).contains("offset=1000");
     }
 }

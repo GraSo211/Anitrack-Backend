@@ -1,5 +1,7 @@
 package com.graso.anitrack.calendar;
 
+import com.graso.anitrack.publiclist.PublicDataException;
+import com.graso.anitrack.publiclist.PublicListClient;
 import com.graso.anitrack.anime.model.AnimeReleasing;
 import com.graso.anitrack.anime.model.MediaTitle;
 import com.graso.anitrack.anime.service.AnimeService;
@@ -63,7 +65,7 @@ public class CalendarService {
             releasing = List.of();
         }
         if (releasing.isEmpty()) {
-            throw new CalendarException(HttpStatus.SERVICE_UNAVAILABLE, "No se pudieron cargar los estrenos");
+            throw new PublicDataException(HttpStatus.SERVICE_UNAVAILABLE, "No se pudieron cargar los estrenos");
         }
         return releasing;
     }

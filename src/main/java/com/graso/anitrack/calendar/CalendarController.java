@@ -1,5 +1,6 @@
 package com.graso.anitrack.calendar;
 
+import com.graso.anitrack.publiclist.PublicDataException;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -26,15 +27,15 @@ public class CalendarController {
     @GetMapping("/{username}.ics")
     public ResponseEntity<byte[]> getCalendar(@PathVariable String username) {
         if (!USERNAME.matcher(username).matches()) {
-            throw new CalendarException(HttpStatus.NOT_FOUND, "Usuario inválido");
+            throw new PublicDataException(HttpStatus.NOT_FOUND, "Usuario inválido");
         }
         return ResponseEntity.ok().contentType(CALENDAR)
                 .body(calendarService.buildFeed(username).getBytes(StandardCharsets.UTF_8));
     }
 
     /** Sin cuerpo: quien pide un calendario no acepta JSON. */
-    @ExceptionHandler(CalendarException.class)
-    public ResponseEntity<Void> handleCalendarException(CalendarException e) {
+    @ExceptionHandler(PublicDataException.class)
+    public ResponseEntity<Void> handlePublicDataError(PublicDataException e) {
         return ResponseEntity.status(e.getStatus()).build();
     }
 }

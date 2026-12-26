@@ -32,6 +32,7 @@ public class CacheConfiguration {
                 buildCache("releasingAnimesCache", releasingAnimesCacheTtlHours, TimeUnit.HOURS, releasingAnimesCacheSize),
 
                 buildCache("publicWatchingCache", 1, TimeUnit.HOURS, 1000),
+                buildCache("publicSummaryCache", 1, TimeUnit.HOURS, 1000),
 
                 // 1 día
                 buildCache("seasonTrendCache", 1, TimeUnit.DAYS, 1000),
