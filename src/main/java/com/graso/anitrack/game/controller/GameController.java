@@ -3,6 +3,7 @@ package com.graso.anitrack.game.controller;
 import com.graso.anitrack.game.GameClock;
 import com.graso.anitrack.game.catalog.CatalogOption;
 import com.graso.anitrack.game.catalog.CatalogService;
+import com.graso.anitrack.game.catalog.CharacterNameService;
 import com.graso.anitrack.game.challenge.ChallengeService;
 import com.graso.anitrack.game.controller.dto.*;
 import com.graso.anitrack.game.media.Media;
@@ -35,12 +36,14 @@ public class GameController {
     private static final String GUEST = "X-Guest-Id";
     private static final int MAX_QUERY = 80;
     private static final int MAX_OPTIONS = 8;
+    private static final int MAX_NAMES = 12;
 
     private final PlayerService playerService;
     private final PlayService playService;
     private final ChallengeService challengeService;
     private final RankingService rankingService;
     private final CatalogService catalogService;
+    private final CharacterNameService characterNameService;
     private final MediaService mediaService;
     private final PlayRateLimiter rateLimiter;
     private final GamePlayRepository playRepository;
@@ -104,6 +107,18 @@ public class GameController {
         }
         rateLimiter.check("search:" + (guestId != null ? guestId : request.getRemoteAddr()), PlayRateLimiter.SEARCHES_PER_MINUTE);
         return catalogService.search(query, MAX_OPTIONS);
+    }
+
+    /** Nombres de personajes que empiezan con lo escrito. */
+    @GetMapping("/characters")
+    public List<String> characters(@RequestParam("q") String query,
+                                   @RequestHeader(value = GUEST, required = false) UUID guestId,
+                                   HttpServletRequest request) {
+        if (query.length() > MAX_QUERY) {
+            throw new IllegalArgumentException("Búsqueda demasiado larga");
+        }
+        rateLimiter.check("search:" + (guestId != null ? guestId : request.getRemoteAddr()), PlayRateLimiter.SEARCHES_PER_MINUTE);
+        return characterNameService.search(query, MAX_NAMES);
     }
 
     @GetMapping("/media/{token}")

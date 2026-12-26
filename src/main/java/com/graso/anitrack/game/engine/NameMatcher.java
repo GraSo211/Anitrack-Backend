@@ -59,7 +59,7 @@ public final class NameMatcher {
     }
 
     /** Palabras del nombre; las vocales largas japonesas se escriben de varias formas (Tōru, Touru, Tooru). */
-    private static List<String> parts(String text) {
+    public static List<String> parts(String text) {
         String normalized = TextNormalizer.normalize(text).replaceAll("ou|oo", "o").replace("uu", "u");
         return normalized.isEmpty() ? List.of() : List.of(normalized.split(" "));
     }

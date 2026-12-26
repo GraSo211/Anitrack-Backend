@@ -40,7 +40,7 @@ public class GameSeed {
     }
 
     private record Data(List<Anime> catalog, Map<Integer, List<FavouriteCharacter>> characters,
-                        Map<Integer, List<EpisodeThumbnail>> episodes) {
+                        Map<Integer, List<EpisodeThumbnail>> episodes, List<List<String>> names) {
     }
 
     private final boolean enabled;
@@ -59,6 +59,15 @@ public class GameSeed {
         return Optional.ofNullable(data().characters().get(animeId));
     }
 
+    public List<FavouriteCharacter> allCharacters() {
+        return data().characters().values().stream().flatMap(List::stream).toList();
+    }
+
+    /** Personajes más populares de AniList, de mayor a menor; de cada uno, su nombre y después los alternativos. */
+    public List<List<String>> popularNames() {
+        return data().names();
+    }
+
     /** Vacío si el anime no está incluido: hay que preguntarle a AniList. */
     public Optional<List<EpisodeThumbnail>> episodes(int animeId) {
         return Optional.ofNullable(data().episodes().get(animeId));
@@ -66,7 +75,7 @@ public class GameSeed {
 
     private synchronized Data data() {
         if (data == null) {
-            data = enabled ? read() : new Data(List.of(), Map.of(), Map.of());
+            data = enabled ? read() : new Data(List.of(), Map.of(), Map.of(), List.of());
         }
         return data;
     }
