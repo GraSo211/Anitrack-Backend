@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.time.Clock;
+import java.security.SecureRandom;
 import java.util.random.RandomGenerator;
 
 @Configuration
@@ -18,6 +19,6 @@ public class GamesConfiguration {
 
     @Bean
     RandomGenerator gamesRandom() {
-        return RandomGenerator.of("L64X128MixRandom");
+        return new SecureRandom(); // los algoritmos de jdk.random no vienen en el JRE de la imagen
     }
 }
