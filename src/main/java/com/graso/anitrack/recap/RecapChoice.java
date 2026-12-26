@@ -11,7 +11,7 @@ import java.util.stream.Collectors;
 
 /**
  * Lo que una cuenta corrigió de su año. Se guardan las diferencias con lo automático y no la lista final:
- * así lo que termine después de confirmar también entra.
+ * así lo que termine después también entra.
  */
 @Entity
 @NoArgsConstructor(access = AccessLevel.PROTECTED)

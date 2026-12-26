@@ -40,6 +40,8 @@ class RecapTest extends GameIntegrationTest {
     @Autowired private WebApplicationContext context;
     @MockitoBean(name = "myAnimeListWebClientSecondVersion") private WebClient myAnimeList;
 
+    @MockitoBean private com.graso.anitrack.game.media.MediaService mediaService;
+
     private MockMvc mvc;
     private ClientRequest sent;
     private HttpStatus malStatus = HttpStatus.OK;
@@ -73,9 +75,9 @@ class RecapTest extends GameIntegrationTest {
     }
 
     @Test
-    void firstVisitOffersWhatToConfirm() throws Exception {
+    void itIsMadeWithoutAskingAnything() throws Exception {
         read().andExpect(status().isOk()).andExpect(jsonPath("$.username").value("Graso"))
-                .andExpect(jsonPath("$.confirmed").value(false)).andExpect(jsonPath("$.recap").isEmpty())
+                .andExpect(jsonPath("$.recap.animes").value(2))
                 .andExpect(jsonPath("$.options[?(@.id==1)].reason").value("SURE"))
                 .andExpect(jsonPath("$.options[?(@.id==1)].selected").value(true))
                 .andExpect(jsonPath("$.options[?(@.id==3)].reason").value("MAYBE"))
@@ -86,8 +88,7 @@ class RecapTest extends GameIntegrationTest {
 
     @Test
     void theChoiceIsKeptAndNewFinishedAnimeJoinIt() throws Exception {
-        save("[2,3,999]").andExpect(status().isOk()).andExpect(jsonPath("$.confirmed").value(true))
-                .andExpect(jsonPath("$.recap.animes").value(2)).andExpect(jsonPath("$.recap.games").isEmpty());
+        save("[2,3,999]").andExpect(status().isOk()).andExpect(jsonPath("$.recap.animes").value(2)).andExpect(jsonPath("$.recap.games").isEmpty());
 
         list += "," + entry(4, 2015, "2026-12-30");
         read().andExpect(jsonPath("$.recap.animes").value(3))
@@ -102,7 +103,7 @@ class RecapTest extends GameIntegrationTest {
     void eachAccountHasItsOwnChoice() throws Exception {
         save("[1]").andExpect(status().isOk());
         malUser("t2", 8, "Otro");
-        mvc.perform(get("/api/v1/recap/2026").cookie(new Cookie("access_token", "t2"))).andExpect(jsonPath("$.confirmed").value(false));
+        mvc.perform(get("/api/v1/recap/2026").cookie(new Cookie("access_token", "t2"))).andExpect(jsonPath("$.recap.animes").value(2));
     }
 
     @Test
@@ -143,5 +144,37 @@ class RecapTest extends GameIntegrationTest {
         read().andExpect(status().isUnauthorized());
         save("[0]").andExpect(status().isBadRequest());
         save("null").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void withoutAnimeOfTheYearThereIsNoRecap() throws Exception {
+        list = entry(3, 2010, null);
+        read().andExpect(status().isOk()).andExpect(jsonPath("$.recap").isEmpty()).andExpect(jsonPath("$.options", hasSize(1)));
+    }
+
+    @Test
+    void musicComesFromTheOpeningsAndIsAskedOnce() throws Exception {
+        when(animeThemesClient.findFirstOpenings(java.util.List.of(501, 502), com.graso.anitrack.game.media.MediaService.MAX_BYTES))
+                .thenReturn(java.util.Map.of(501, new com.graso.anitrack.game.material.AnimeThemesClient.Opening("Tank!", "SEATBELTS", "https://a.animethemes.moe/x.ogg")));
+        java.util.UUID clip = java.util.UUID.randomUUID();
+        when(mediaService.sharedClip("https://a.animethemes.moe/x.ogg", 40)).thenReturn(clip);
+        String first = music("501,502").andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].anilistId").value(501)).andExpect(jsonPath("$[0].song").value("Tank!"))
+                .andExpect(jsonPath("$[0].token").value(clip.toString())).andReturn().getResponse().getContentAsString();
+        assertThat(music("501,502").andReturn().getResponse().getContentAsString()).isEqualTo(first);
+        org.mockito.Mockito.verify(mediaService, org.mockito.Mockito.times(2)).prepare(java.util.List.of(clip));
+        org.mockito.Mockito.verify(animeThemesClient, org.mockito.Mockito.times(1)).findFirstOpenings(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyInt());
+    }
+
+    @Test
+    void musicNeedsASessionAndMayFail() throws Exception {
+        mvc.perform(get("/api/v1/recap/music?ids=1")).andExpect(status().isUnauthorized());
+        music("1,2,3,4,5,6,7,8,9,10,11,12,13").andExpect(status().isBadRequest());
+        when(animeThemesClient.findFirstOpenings(java.util.List.of(601), com.graso.anitrack.game.media.MediaService.MAX_BYTES)).thenThrow(new IllegalStateException());
+        music("601").andExpect(status().isServiceUnavailable());
+    }
+
+    private ResultActions music(String ids) throws Exception {
+        return mvc.perform(get("/api/v1/recap/music?ids=" + ids).cookie(TOKEN));
     }
 }

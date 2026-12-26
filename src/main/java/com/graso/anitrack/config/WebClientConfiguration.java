@@ -53,6 +53,8 @@ public class WebClientConfiguration {
         return WebClient.builder()
                 .baseUrl("https://graphql.animethemes.moe/")
                 .clientConnector(new ReactorClientHttpConnector(createHttpClient()))
+                // el recap pide varios animes juntos y los largos tienen decenas de openings
+                .codecs(codecs -> codecs.defaultCodecs().maxInMemorySize(4 * 1024 * 1024))
                 .build();
     }
 

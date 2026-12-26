@@ -6,6 +6,7 @@ import org.springframework.web.reactive.function.client.WebClient;
 
 import java.time.Duration;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -21,20 +22,22 @@ public class AnimeThemesClient {
     }
 
     private static final int MAX_ARTISTS = 3;
-    private static final String QUERY = """
-            query ($id: [Int!]) {
-              findAnimeByExternalSite(site: ANILIST, id: $id) {
+    private static final String THEMES = """
+            {
                 animethemes {
                   type sequence
                   group { name }
                   song { title { romaji } performances { alias artist { name { main } } } }
                   animethemeentries { spoiler nsfw videos { nodes { overlap audio { link size } } } }
                 }
-              }
             }
             """;
+    private static final String QUERY = "query ($id: [Int!]) { findAnimeByExternalSite(site: ANILIST, id: $id) " + THEMES + "}";
 
     private record Response(Data data, List<Object> errors) {
+    }
+
+    private record ManyResponse(Map<String, List<Anime>> data) {
     }
 
     private record Data(List<Anime> findAnimeByExternalSite) {
@@ -90,7 +93,29 @@ public class AnimeThemesClient {
         if (response == null || response.data() == null || response.data().findAnimeByExternalSite() == null) {
             throw new IllegalStateException("AnimeThemes no devolvió datos");
         }
-        return response.data().findAnimeByExternalSite().stream()
+        return firstOpening(response.data().findAnimeByExternalSite(), maxBytes);
+    }
+
+    /** Como {@link #findFirstOpening} para varios animes, en una sola consulta. Los que no tienen no aparecen. */
+    public Map<Integer, Opening> findFirstOpenings(List<Integer> anilistIds, int maxBytes) {
+        String query = anilistIds.stream().distinct()
+                .map(id -> "a" + id + ": findAnimeByExternalSite(site: ANILIST, id: [" + id + "]) " + THEMES)
+                .collect(Collectors.joining("\n", "{", "}"));
+        ManyResponse response = webClient.post().bodyValue(Map.of("query", query))
+                .retrieve().bodyToMono(ManyResponse.class).block(Duration.ofSeconds(15));
+        if (response == null || response.data() == null) {
+            throw new IllegalStateException("AnimeThemes no devolvió datos");
+        }
+        Map<Integer, Opening> openings = new HashMap<>();
+        for (int id : anilistIds) {
+            List<Anime> anime = response.data().get("a" + id);
+            if (anime != null) firstOpening(anime, maxBytes).ifPresent(opening -> openings.put(id, opening));
+        }
+        return openings;
+    }
+
+    private static Optional<Opening> firstOpening(List<Anime> found, int maxBytes) {
+        return found.stream()
                 .flatMap(anime -> orEmpty(anime.animethemes()))
                 .filter(t -> "OP".equals(t.type()) && t.group() == null)
                 .filter(t -> t.song() != null && t.song().title() != null && t.song().title().romaji() != null)

@@ -19,6 +19,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -75,6 +76,12 @@ public class MediaService {
         return repository.save(new MediaAsset(sourceUrl, MediaKind.AUDIO, seconds)).getToken();
     }
 
+    /** Como {@link #registerClip}, pero reutiliza el recorte si ya existe. No sirve para un reto: se podría reconocer. */
+    public UUID sharedClip(String sourceUrl, int seconds) {
+        return repository.findFirstBySourceUrlAndClipSeconds(sourceUrl, seconds).map(MediaAsset::getToken)
+                .orElseGet(() -> registerClip(sourceUrl, seconds));
+    }
+
     /** Para un jugador: si el archivo falla varias veces separadas, su ronda se anula. */
     public Media load(UUID token) {
         try {
@@ -93,6 +100,19 @@ public class MediaService {
     public void warm(Collection<String> payloads) {
         payloads.stream().flatMap(p -> TOKEN.matcher(p).results()).map(m -> UUID.fromString(m.group())).distinct()
                 .filter(token -> cache.getIfPresent(token) == null).forEach(this::isReachable);
+    }
+
+    /** Va preparando unos recortes, de a uno y sin hacer esperar a nadie. */
+    public void prepare(List<UUID> tokens) {
+        Thread.ofVirtual().name("recap-music").start(() -> {
+            for (UUID token : tokens) {
+                try {
+                    if (cache.getIfPresent(token) == null) isReachable(token);
+                } catch (RuntimeException e) {
+                    // se intenta de nuevo cuando alguien lo pida
+                }
+            }
+        });
     }
 
     /** Para elegir material: solo comprueba, no cuenta como falla. */

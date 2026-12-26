@@ -28,8 +28,8 @@ public class RecapService {
     public record Option(int id, String title, String cover, int score, Reason reason, boolean selected) {
     }
 
-    /** {@code recap} es null hasta que su dueño confirma qué vio, o si no dejó ningún anime. */
-    public record RecapView(int year, String username, boolean confirmed, List<Option> options, Recap recap) {
+    /** {@code recap} es null si no hay ningún anime de ese año. */
+    public record RecapView(int year, String username, List<Option> options, Recap recap) {
     }
 
     public record Recap(@JsonUnwrapped RecapSummary summary, Games games) {
@@ -91,9 +91,9 @@ public class RecapService {
                 .map(entry -> new Option(entry.id(), entry.title(), entry.cover(), entry.score(),
                         reasons.get(entry.id()), selected.contains(entry.id())))
                 .toList();
-        Recap recap = choice == null || selected.isEmpty() ? null : new Recap(
+        Recap recap = selected.isEmpty() ? null : new Recap(
                 RecapSummary.of(list.stream().filter(entry -> selected.contains(entry.id())).toList()), games(owner.id(), year));
-        return new RecapView(year, owner.username(), choice != null, options, recap);
+        return new RecapView(year, owner.username(), options, recap);
     }
 
     private Games games(int malUserId, int year) {
