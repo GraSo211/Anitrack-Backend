@@ -383,4 +383,33 @@ public class AniListAnimeMapper {
     private Integer total(ResponseFetchByIdAniListDto.Data.PageInfo info) {
         return info != null ? info.total() : null;
     }
+
+    private static final int CATALOG_TAGS = 5;
+
+    public CatalogEntry toCatalogEntry(ResponseCatalogAniListDto.Media media) {
+        List<ResponseCatalogAniListDto.Edge> chain = media.relations() == null || media.relations().edges() == null
+                ? List.of()
+                : media.relations().edges().stream()
+                .filter(e -> e.node() != null && "ANIME".equals(e.node().type()))
+                .filter(e -> "PREQUEL".equals(e.relationType()) || "SEQUEL".equals(e.relationType()))
+                .toList();
+        List<String> tags = media.tags() == null ? List.of() : media.tags().stream()
+                .filter(t -> !t.isMediaSpoiler() && !t.isGeneralSpoiler())
+                .sorted(java.util.Comparator.comparing((ResponseCatalogAniListDto.Tag t) -> t.rank() == null ? 0 : t.rank()).reversed())
+                .limit(CATALOG_TAGS)
+                .map(ResponseCatalogAniListDto.Tag::name)
+                .toList();
+        Integer year = media.seasonYear() != null ? media.seasonYear()
+                : media.startDate() == null ? null : media.startDate().year();
+        String studio = media.studios() == null || media.studios().nodes() == null || media.studios().nodes().isEmpty()
+                ? null : media.studios().nodes().get(0).name();
+        return new CatalogEntry(media.id(), media.idMal(),
+                media.title() == null ? null : media.title().romaji(),
+                media.title() == null ? null : media.title().english(),
+                media.synonyms() == null ? List.of() : media.synonyms(),
+                media.genres() == null ? List.of() : media.genres(),
+                tags, year, media.episodes(), media.averageScore(), media.season(), media.format(), media.source(), studio,
+                chain.stream().anyMatch(e -> "PREQUEL".equals(e.relationType())),
+                chain.stream().map(e -> e.node().id()).toList());
+    }
 }

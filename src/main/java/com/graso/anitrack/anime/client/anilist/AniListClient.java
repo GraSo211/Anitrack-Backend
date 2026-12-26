@@ -18,6 +18,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
+import java.util.function.Supplier;
 
 @Component
 @Slf4j
@@ -638,10 +639,15 @@ public class AniListClient {
     }
 
     private ResponseReleasingAnimesAniListDto fetchReleasingPage(String query, int page, long from, long to) {
+        return withRateLimitRetries(page, () -> executeQuery(query,
+                Map.of("page", page, "perPage", 50, "from", from, "to", to), ResponseReleasingAnimesAniListDto.class));
+    }
+
+    private <T> T withRateLimitRetries(int page, Supplier<T> request) {
         int retries = 0;
         while (true) {
             try {
-                return executeQuery(query, Map.of("page", page, "perPage", 50, "from", from, "to", to), ResponseReleasingAnimesAniListDto.class);
+                return request.get();
             } catch (WebClientResponseException e) {
                 if (e.getStatusCode().value() == 429 && retries < maxRetriesPerPage) {
                     retries++;
@@ -933,5 +939,77 @@ public class AniListClient {
                 .stream()
                 .map(aniListAnimeMapper::toAnimeCard)
                 .toList();
+    }
+
+    /** Una página (50) de los animes más populares, para el catálogo de los juegos. */
+    public List<CatalogEntry> findCatalogPage(int page) {
+        String query = """
+                query ($page: Int) {
+                  Page(page: $page, perPage: 50) {
+                    media(type: ANIME, isAdult: false, sort: POPULARITY_DESC) {
+                      id
+                      idMal
+                      title { romaji english }
+                      synonyms
+                      genres
+                      tags { name rank isMediaSpoiler isGeneralSpoiler }
+                      seasonYear
+                      startDate { year }
+                      season
+                      episodes
+                      averageScore
+                      format
+                      source(version: 3)
+                      studios(isMain: true) { nodes { name } }
+                      relations { edges { relationType(version: 2) node { id type } } }
+                    }
+                  }
+                }
+                """;
+        ResponseCatalogAniListDto response = withRateLimitRetries(page,
+                () -> executeQuery(query, Map.of("page", page), ResponseCatalogAniListDto.class));
+        if (response == null || response.data() == null || response.data().page() == null) {
+            return Collections.emptyList();
+        }
+        return response.data().page().media().stream().map(aniListAnimeMapper::toCatalogEntry).toList();
+    }
+
+    /** El personaje con más favoritos de un anime. */
+    public Optional<FavouriteCharacter> findFavouriteCharacter(int animeId) {
+        String query = """
+                query ($id: Int) {
+                  Media(id: $id, type: ANIME) {
+                    characters(sort: FAVOURITES_DESC, perPage: 1) {
+                      nodes { name { full native alternative } image { large } }
+                    }
+                  }
+                }
+                """;
+        var response = withRateLimitRetries(1, () -> executeQuery(query, Map.of("id", animeId), ResponseGameCharacterAniListDto.class));
+        return Optional.ofNullable(response).map(ResponseGameCharacterAniListDto::data).map(d -> d.media())
+                .map(m -> m.characters()).map(c -> c.nodes()).filter(nodes -> !nodes.isEmpty()).map(nodes -> nodes.get(0))
+                .filter(n -> n.name() != null && n.name().full() != null && n.image() != null && n.image().large() != null)
+                .map(n -> new FavouriteCharacter(n.name().full(), java.util.stream.Stream.concat(
+                                java.util.stream.Stream.ofNullable(n.name().nativeName()),
+                                n.name().alternative() == null ? java.util.stream.Stream.empty() : n.name().alternative().stream())
+                        .filter(name -> name != null && !name.isBlank()).toList(), n.image().large()));
+    }
+
+    /** Capturas de los episodios disponibles en streaming; vacío si el anime no tiene. */
+    public List<EpisodeThumbnail> findEpisodeThumbnails(int animeId) {
+        String query = """
+                query ($id: Int) {
+                  Media(id: $id, type: ANIME) {
+                    streamingEpisodes { title thumbnail }
+                  }
+                }
+                """;
+        var response = withRateLimitRetries(1, () -> executeQuery(query, Map.of("id", animeId), ResponseEpisodesAniListDto.class));
+        if (response == null || response.data() == null || response.data().media() == null
+                || response.data().media().streamingEpisodes() == null) {
+            return List.of();
+        }
+        return response.data().media().streamingEpisodes().stream()
+                .map(e -> new EpisodeThumbnail(e.title(), e.thumbnail())).toList();
     }
 }

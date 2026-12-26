@@ -1,0 +1,84 @@
+package com.graso.anitrack.game;
+
+import com.graso.anitrack.game.catalog.CatalogRefresher;
+import com.graso.anitrack.game.challenge.ChallengeService;
+import com.graso.anitrack.game.material.MaterialService;
+import com.graso.anitrack.game.model.GameType;
+import com.graso.anitrack.game.play.PlayCloser;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+import java.time.LocalDate;
+
+@Component
+@Slf4j
+@RequiredArgsConstructor
+@ConditionalOnProperty(name = "anitrack.games.enabled", havingValue = "true", matchIfMissing = true)
+public class GameScheduler {
+
+    private static final String ZONE = "${anitrack.games.zone:America/Argentina/Buenos_Aires}";
+    private static final int DAILY_MATERIAL = 40;
+    private static final long MATERIAL_PAUSE_MS = 1000;
+
+    private final CatalogRefresher catalogRefresher;
+    private final MaterialService materialService;
+    private final ChallengeService challengeService;
+    private final PlayCloser playCloser;
+    private final GameClock clock;
+
+    /** Primer arranque: sin catálogo no hay juegos. Deja armados los retos de hoy para que nadie espere. */
+    @Scheduled(initialDelay = 5_000, fixedDelay = 3_600_000)
+    public void prepareToday() {
+        run("carga inicial del catálogo", () -> {
+            if (catalogRefresher.isEmpty()) {
+                catalogRefresher.refresh();
+                collectAll();
+            }
+        });
+        prepare(clock.today());
+    }
+
+    @Scheduled(cron = "0 0 4 * * MON", zone = ZONE)
+    public void refreshCatalog() {
+        run("actualización del catálogo", catalogRefresher::refresh);
+    }
+
+    @Scheduled(cron = "0 0 5 * * *", zone = ZONE)
+    public void collectMaterial() {
+        collectAll();
+    }
+
+    @Scheduled(cron = "0 0 18 * * *", zone = ZONE)
+    public void prepareTomorrow() {
+        prepare(clock.today().plusDays(1));
+    }
+
+    private void prepare(LocalDate day) {
+        for (GameType type : GameType.values()) {
+            run("reto de " + type, () -> challengeService.getOrCreate(type, day));
+        }
+    }
+
+    /** Después del margen para terminar las partidas del día anterior. */
+    @Scheduled(cron = "0 5 1 * * *", zone = ZONE)
+    public void closePreviousDays() {
+        run("cierre del día", playCloser::closePreviousDays);
+    }
+
+    private void collectAll() {
+        for (GameType type : GameType.values()) {
+            run("material de " + type, () -> materialService.collect(type, DAILY_MATERIAL, MATERIAL_PAUSE_MS));
+        }
+    }
+
+    private static void run(String task, Runnable action) {
+        try {
+            action.run();
+        } catch (RuntimeException e) {
+            log.error("Falló la tarea de juegos: {}", task, e);
+        }
+    }
+}

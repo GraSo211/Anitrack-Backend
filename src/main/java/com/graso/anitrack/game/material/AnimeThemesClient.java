@@ -1,0 +1,121 @@
+package com.graso.anitrack.game.material;
+
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.stereotype.Component;
+import org.springframework.web.reactive.function.client.WebClient;
+
+import java.time.Duration;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+/** Openings publicados por AnimeThemes. Sus términos solo permiten uso no comercial. */
+@Component
+public class AnimeThemesClient {
+
+    public record Opening(String song, String artist, String audioUrl) {
+    }
+
+    private static final int MAX_ARTISTS = 3;
+    private static final String QUERY = """
+            query ($id: [Int!]) {
+              findAnimeByExternalSite(site: ANILIST, id: $id) {
+                animethemes {
+                  type sequence
+                  group { name }
+                  song { title { romaji } performances { alias artist { name { main } } } }
+                  animethemeentries { spoiler nsfw videos { nodes { overlap audio { link size } } } }
+                }
+              }
+            }
+            """;
+
+    private record Response(Data data, List<Object> errors) {
+    }
+
+    private record Data(List<Anime> findAnimeByExternalSite) {
+    }
+
+    private record Anime(List<Theme> animethemes) {
+    }
+
+    private record Theme(String type, Integer sequence, Object group, Song song, List<Entry> animethemeentries) {
+    }
+
+    private record Song(Title title, List<Performance> performances) {
+    }
+
+    private record Title(String romaji) {
+    }
+
+    private record Performance(String alias, Artist artist) {
+    }
+
+    private record Artist(Name name) {
+    }
+
+    private record Name(String main) {
+    }
+
+    private record Entry(boolean spoiler, boolean nsfw, Videos videos) {
+    }
+
+    private record Videos(List<Video> nodes) {
+    }
+
+    private record Video(String overlap, Audio audio) {
+    }
+
+    private record Audio(String link, int size) {
+    }
+
+    private final WebClient webClient;
+
+    public AnimeThemesClient(@Qualifier("animeThemesWebClient") WebClient webClient) {
+        this.webClient = webClient;
+    }
+
+    /**
+     * El primer opening del anime, el más conocido, sin diálogos encima ni versiones alternativas.
+     *
+     * @throws RuntimeException si el servicio falla: no significa que el anime no tenga openings
+     */
+    public Optional<Opening> findFirstOpening(int anilistId, int maxBytes) {
+        Response response = webClient.post().bodyValue(Map.of("query", QUERY, "variables", Map.of("id", List.of(anilistId))))
+                .retrieve().bodyToMono(Response.class).block(Duration.ofSeconds(15));
+        if (response == null || response.data() == null || response.data().findAnimeByExternalSite() == null) {
+            throw new IllegalStateException("AnimeThemes no devolvió datos");
+        }
+        return response.data().findAnimeByExternalSite().stream()
+                .flatMap(anime -> orEmpty(anime.animethemes()))
+                .filter(t -> "OP".equals(t.type()) && t.group() == null)
+                .filter(t -> t.song() != null && t.song().title() != null && t.song().title().romaji() != null)
+                .sorted(Comparator.comparing(Theme::sequence, Comparator.nullsFirst(Comparator.naturalOrder())))
+                .flatMap(t -> cleanAudio(t, maxBytes).limit(1).map(url -> new Opening(t.song().title().romaji(), artist(t.song()), url)))
+                .findFirst();
+    }
+
+    private static Stream<String> cleanAudio(Theme theme, int maxBytes) {
+        return orEmpty(theme.animethemeentries())
+                .filter(e -> !e.spoiler() && !e.nsfw() && e.videos() != null)
+                .flatMap(e -> orEmpty(e.videos().nodes()))
+                .filter(v -> "NONE".equals(v.overlap()) && v.audio() != null && v.audio().link() != null && v.audio().size() <= maxBytes)
+                .map(v -> v.audio().link());
+    }
+
+    /** {@code null} si no se sabe quién la canta. */
+    private static String artist(Song song) {
+        String names = orEmpty(song.performances())
+                .map(p -> p.alias() != null ? p.alias() : p.artist() == null || p.artist().name() == null ? null : p.artist().name().main())
+                .filter(Objects::nonNull).distinct().limit(MAX_ARTISTS).collect(Collectors.joining(", "));
+        return names.isEmpty() ? null : names;
+    }
+
+    private static <T> Stream<T> orEmpty(List<T> values) {
+        return values == null ? Stream.empty() : values.stream();
+    }
+}
