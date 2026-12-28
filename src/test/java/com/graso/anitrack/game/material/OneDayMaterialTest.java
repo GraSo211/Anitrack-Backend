@@ -3,14 +3,19 @@ package com.graso.anitrack.game.material;
 import com.graso.anitrack.anime.model.FavouriteCharacter;
 import com.graso.anitrack.game.GameFixtures;
 import com.graso.anitrack.game.GameIntegrationTest;
+import com.graso.anitrack.game.GameJson;
+import com.graso.anitrack.game.engine.OpeningEngine;
 import com.graso.anitrack.game.model.Difficulty;
 import com.graso.anitrack.game.model.GameMaterial;
 import com.graso.anitrack.game.model.GameType;
+import com.graso.anitrack.game.model.MaterialStatus;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -42,5 +47,25 @@ class OneDayMaterialTest extends GameIntegrationTest {
         assertThat(animes).isLessThanOrEqualTo(24);
         // varios personajes por anime: con uno, los fáciles se acaban en una semana
         assertThat(materialRepository.count()).isEqualTo(animes * 5);
+    }
+
+    /** El banco guardado antes del video se actualiza sin perder cuándo se usó. */
+    @Test
+    void refreshesOpeningsSavedBeforeTheVideo() {
+        catalogRepository.save(GameFixtures.anime(1, 1).build());
+        catalogService.invalidate();
+        GameMaterial old = new GameMaterial(GameType.OPENING, 1, MaterialStatus.APPROVED,
+                "{\"animeId\":1,\"song\":\"A\",\"artist\":null,\"clips\":[\"" + UUID.randomUUID() + "\"]}");
+        old.markUsed(TODAY);
+        materialRepository.save(old);
+        when(animeThemesClient.findFirstOpening(anyInt(), anyInt())).thenReturn(Optional.of(new AnimeThemesClient.Opening(
+                "A", null, "https://a.animethemes.moe/A.ogg", "https://v.animethemes.moe/A.webm")));
+
+        assertThat(service.refreshOutdated(GameType.OPENING, 0)).isEqualTo(1);
+        assertThat(service.refreshOutdated(GameType.OPENING, 0)).isZero();
+
+        GameMaterial refreshed = materialRepository.findById(old.getId()).orElseThrow();
+        assertThat(GameJson.read(refreshed.getPayload(), OpeningEngine.Payload.class).video()).isNotNull();
+        assertThat(refreshed.getLastUsedOn()).isEqualTo(TODAY);
     }
 }

@@ -12,10 +12,12 @@ public final class GameRules {
     public static final int ANIDLE_TAGS_AFTER = 5;
     public static final int ANIDLE_TAGS = 3;
 
-    /** Lo que vale una ronda de Escena u Openings según cuántas pistas se vieron. */
+    /** Lo que vale una ronda de Escena según cuántas pistas se vieron. */
     public static final List<Integer> LEVEL_POINTS = List.of(2_000, 1_500, 1_000, 500);
-    /** Segundos de opening que se escuchan en cada nivel. */
-    public static final List<Integer> CLIP_SECONDS = List.of(3, 8, 15, 30);
+    /** Lo que vale una ronda de Openings: con el audio, con el video difuminado y con el video nítido. */
+    public static final List<Integer> OPENING_POINTS = List.of(2_000, 1_000, 500);
+    /** Tope de la canción entera; un opening de televisión dura un minuto y medio. */
+    public static final int SONG_SECONDS = 240;
     public static final List<Difficulty> LEVEL_ROUNDS = List.of(
             Difficulty.EASY, Difficulty.EASY, Difficulty.MEDIUM, Difficulty.MEDIUM, Difficulty.HARD);
 

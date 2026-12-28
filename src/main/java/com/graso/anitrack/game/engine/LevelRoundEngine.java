@@ -3,15 +3,11 @@ package com.graso.anitrack.game.engine;
 import com.graso.anitrack.game.catalog.CatalogOption;
 import com.graso.anitrack.game.catalog.CatalogService;
 import com.graso.anitrack.game.model.CatalogAnime;
-import com.graso.anitrack.game.model.GameRules;
 
 import java.util.List;
 
 /** Rondas en las que cada fallo o pista revela algo más y baja el valor (Escena y Openings). */
 abstract class LevelRoundEngine implements GameEngine {
-
-    private static final int LAST_LEVEL = GameRules.LEVEL_POINTS.size() - 1;
-    private static final int YEAR_LEVEL = 2;
 
     protected final CatalogService catalog;
 
@@ -21,15 +17,18 @@ abstract class LevelRoundEngine implements GameEngine {
 
     protected abstract int animeId(String payload);
 
+    /** Lo que vale la ronda en cada nivel. */
+    protected abstract List<Integer> levelPoints();
+
     @Override
     public int maxPoints() {
-        return GameRules.LEVEL_POINTS.get(0);
+        return levelPoints().get(0);
     }
 
     @Override
     public StepResult submit(String payload, RoundState state, Submission submission) {
         if (submission.clue()) {
-            if (state.level() == LAST_LEVEL) {
+            if (isLastLevel(state)) {
                 throw new IllegalArgumentException("No quedan pistas");
             }
             return new StepResult(state.nextLevel(), false);
@@ -45,15 +44,15 @@ abstract class LevelRoundEngine implements GameEngine {
         if (catalog.sameFranchise(guess, animeId(payload))) {
             return new StepResult(next.close(pointsAvailable(state)), true);
         }
-        return new StepResult(state.level() == LAST_LEVEL ? next.close(0) : next.nextLevel(), false);
+        return new StepResult(isLastLevel(state) ? next.close(0) : next.nextLevel(), false);
     }
 
     protected CatalogAnime anime(String payload) {
         return catalog.require(animeId(payload));
     }
 
-    protected static int pointsAvailable(RoundState state) {
-        return GameRules.LEVEL_POINTS.get(state.level());
+    protected int pointsAvailable(RoundState state) {
+        return levelPoints().get(level(state));
     }
 
     protected List<CatalogOption> guesses(RoundState state) {
@@ -61,14 +60,23 @@ abstract class LevelRoundEngine implements GameEngine {
     }
 
     protected Integer year(String payload, RoundState state) {
-        return state.level() >= YEAR_LEVEL ? anime(payload).getYear() : null;
+        return level(state) >= lastLevel() - 1 ? anime(payload).getYear() : null;
     }
 
     protected String titleMask(String payload, RoundState state) {
         return isLastLevel(state) ? TitleMask.mask(anime(payload).title()) : null;
     }
 
-    protected static boolean isLastLevel(RoundState state) {
-        return state.level() == LAST_LEVEL;
+    protected boolean isLastLevel(RoundState state) {
+        return level(state) == lastLevel();
+    }
+
+    /** Una partida guardada cuando el juego tenía más niveles queda en el último. */
+    protected int level(RoundState state) {
+        return Math.min(state.level(), lastLevel());
+    }
+
+    private int lastLevel() {
+        return levelPoints().size() - 1;
     }
 }

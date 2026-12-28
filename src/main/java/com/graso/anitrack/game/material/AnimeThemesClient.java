@@ -1,5 +1,6 @@
 package com.graso.anitrack.game.material;
 
+import com.graso.anitrack.game.media.VideoStore;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -18,17 +19,24 @@ import java.util.stream.Stream;
 @Component
 public class AnimeThemesClient {
 
-    public record Opening(String song, String artist, String audioUrl) {
+    /** @param videoUrl {@code null} si ninguno sirve */
+    public record Opening(String song, String artist, String audioUrl, String videoUrl) {
     }
 
     private static final int MAX_ARTISTS = 3;
+    private static final int MIN_RESOLUTION = 480;
+    /** Primero sin créditos ni letras encima; después, el más liviano que se vea bien. */
+    private static final Comparator<Video> BEST_VIDEO = Comparator.comparing(Video::nc).reversed()
+            .thenComparing(v -> v.subbed() || v.lyrics())
+            .thenComparing(v -> v.resolution() == null || v.resolution() < MIN_RESOLUTION)
+            .thenComparingLong(Video::size);
     private static final String THEMES = """
             {
                 animethemes {
                   type sequence
                   group { name }
                   song { title { romaji } performances { alias artist { name { main } } } }
-                  animethemeentries { spoiler nsfw videos { nodes { overlap audio { link size } } } }
+                  animethemeentries { spoiler nsfw videos { nodes { link size resolution nc subbed lyrics overlap audio { link size } } } }
                 }
             }
             """;
@@ -70,7 +78,8 @@ public class AnimeThemesClient {
     private record Videos(List<Video> nodes) {
     }
 
-    private record Video(String overlap, Audio audio) {
+    private record Video(String link, long size, Integer resolution, boolean nc, boolean subbed, boolean lyrics,
+                         String overlap, Audio audio) {
     }
 
     private record Audio(String link, int size) {
@@ -120,16 +129,27 @@ public class AnimeThemesClient {
                 .filter(t -> "OP".equals(t.type()) && t.group() == null)
                 .filter(t -> t.song() != null && t.song().title() != null && t.song().title().romaji() != null)
                 .sorted(Comparator.comparing(Theme::sequence, Comparator.nullsFirst(Comparator.naturalOrder())))
-                .flatMap(t -> cleanAudio(t, maxBytes).limit(1).map(url -> new Opening(t.song().title().romaji(), artist(t.song()), url)))
+                .flatMap(t -> cleanAudio(t, maxBytes).limit(1)
+                        .map(url -> new Opening(t.song().title().romaji(), artist(t.song()), url, cleanVideo(t))))
                 .findFirst();
     }
 
     private static Stream<String> cleanAudio(Theme theme, int maxBytes) {
+        return cleanVideos(theme)
+                .filter(v -> v.audio() != null && v.audio().link() != null && v.audio().size() <= maxBytes)
+                .map(v -> v.audio().link());
+    }
+
+    private static String cleanVideo(Theme theme) {
+        return cleanVideos(theme).filter(v -> v.link() != null && v.size() <= VideoStore.MAX_SOURCE_BYTES)
+                .min(BEST_VIDEO).map(Video::link).orElse(null);
+    }
+
+    private static Stream<Video> cleanVideos(Theme theme) {
         return orEmpty(theme.animethemeentries())
                 .filter(e -> !e.spoiler() && !e.nsfw() && e.videos() != null)
                 .flatMap(e -> orEmpty(e.videos().nodes()))
-                .filter(v -> "NONE".equals(v.overlap()) && v.audio() != null && v.audio().link() != null && v.audio().size() <= maxBytes)
-                .map(v -> v.audio().link());
+                .filter(v -> "NONE".equals(v.overlap()));
     }
 
     /** {@code null} si no se sabe quién la canta. */

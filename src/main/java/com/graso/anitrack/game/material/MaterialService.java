@@ -82,6 +82,47 @@ public class MaterialService {
         return found;
     }
 
+    /** Vuelve a buscar el material guardado antes de un cambio del juego. Conserva su revisión y cuándo se usó. */
+    public int refreshOutdated(GameType type, long pauseMs) {
+        MaterialProvider provider = providers.get(type);
+        if (provider == null) {
+            return 0;
+        }
+        int refreshed = 0;
+        for (GameMaterial material : repository.findByGameTypeAndStatusNot(type, MaterialStatus.DISCARDED)) {
+            Optional<CatalogAnime> anime = catalog.find(material.getAnilistId());
+            if (anime.isEmpty() || !provider.isOutdated(material.getPayload())) {
+                continue;
+            }
+            if (refreshOne(provider, anime.get(), material.getId())) {
+                refreshed++;
+            }
+            if (pauseMs > 0 && !pause(pauseMs)) {
+                break;
+            }
+        }
+        if (refreshed > 0) {
+            log.info("Material actualizado para {}: {}", type, refreshed);
+        }
+        return refreshed;
+    }
+
+    private boolean refreshOne(MaterialProvider provider, CatalogAnime anime, UUID id) {
+        try {
+            Optional<String> payload = provider.findPayload(anime);
+            // se lee de nuevo: pudo revisarse mientras se buscaba
+            Optional<GameMaterial> material = payload.flatMap(p -> repository.findById(id));
+            material.ifPresent(m -> {
+                m.replacePayload(payload.get());
+                repository.save(m);
+            });
+            return material.isPresent();
+        } catch (RuntimeException e) {
+            log.warn("No se pudo actualizar el material de {} para el anime {}: {}", provider.type(), anime.getAnilistId(), e.getMessage());
+            return false;
+        }
+    }
+
     private boolean collectOne(MaterialProvider provider, CatalogAnime anime) {
         try {
             List<String> payloads = provider.findPayloads(anime);
