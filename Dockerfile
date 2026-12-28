@@ -1,11 +1,11 @@
 # STAGE 1: Build ffmpeg
-# solo audio y MP3: el paquete de la distribución arrastra cientos de MB de códecs de vídeo y drivers
+# solo lo que usan los juegos: el paquete de la distribución arrastra cientos de MB de códecs y drivers
 FROM ubuntu:24.04 AS ffmpeg
 
 ARG FFMPEG_VERSION=8.1.4
 ARG FFMPEG_SHA256=accaca88bdcfa2ee534ab8fbd49c8d6ec204067f203e4113e02dc9c8cb8446b0
 
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl gcc libc6-dev libmp3lame-dev make nasm && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl gcc libc6-dev libmp3lame-dev libx264-dev make nasm pkg-config && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /ffmpeg
 
@@ -13,17 +13,17 @@ RUN curl -fsSL "https://github.com/FFmpeg/FFmpeg/archive/refs/tags/n${FFMPEG_VER
     && echo "${FFMPEG_SHA256}  ffmpeg.tar.gz" | sha256sum -c - \
     && tar -xzf ffmpeg.tar.gz --strip-components=1
 
-# estático, para que funcione en Alpine. Si AudioClipper usa otro filtro o formato, hay que añadirlo aquí
+# estático, para que funcione en Alpine. Si AudioClipper o VideoTranscoder usan otro filtro o formato, hay que añadirlo aquí
 RUN ./configure \
         --disable-everything --disable-autodetect --disable-network --disable-doc --disable-debug \
         --disable-ffplay --disable-ffprobe \
-        --enable-libmp3lame --extra-ldflags=-static --extra-libs=-lm \
+        --enable-gpl --enable-libmp3lame --enable-libx264 --pkg-config-flags=--static --extra-ldflags=-static --extra-libs="-lm -lpthread" \
         --enable-protocol=file \
         --enable-demuxer=aac,flac,matroska,mov,mp3,ogg,wav \
-        --enable-parser=aac,flac,mpegaudio,opus,vorbis \
-        --enable-decoder=aac,flac,mp3float,opus,pcm_s16le,pcm_s24le,vorbis \
-        --enable-filter=afade,aformat,aresample,atrim,silenceremove \
-        --enable-encoder=libmp3lame --enable-muxer=mp3 \
+        --enable-parser=aac,flac,mpegaudio,opus,vorbis,vp8,vp9 \
+        --enable-decoder=aac,flac,mp3float,opus,pcm_s16le,pcm_s24le,vorbis,vp8,vp9 \
+        --enable-filter=afade,aformat,aresample,atrim,format,scale,silenceremove,split \
+        --enable-encoder=aac,libmp3lame,libx264 --enable-muxer=mp3,mp4 \
     && make -j"$(nproc)" ffmpeg
 
 # STAGE 2: Build app
@@ -54,7 +54,7 @@ FROM eclipse-temurin:21-jre-alpine
 # set working directory
 WORKDIR /app
 
-# ffmpeg recorta los openings de los juegos
+# ffmpeg prepara el audio y el video de los openings de los juegos
 COPY --from=ffmpeg /ffmpeg/ffmpeg /usr/local/bin/ffmpeg
 
 # copy the extracted app from the builder stage, from what changes least to what changes most

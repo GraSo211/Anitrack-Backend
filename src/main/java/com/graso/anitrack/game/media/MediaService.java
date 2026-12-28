@@ -33,7 +33,7 @@ public class MediaService {
 
     public static final int MAX_BYTES = 5 * 1024 * 1024;
 
-    private static final Set<String> HOSTS = Set.of("s4.anilist.co", "a.animethemes.moe");
+    private static final Set<String> HOSTS = Set.of("s4.anilist.co", "a.animethemes.moe", "v.animethemes.moe");
     private static final Set<String> HOST_SUFFIXES = Set.of(".ak.crunchyroll.com");
     private static final long CACHE_BYTES = 50L * 1024 * 1024;
     private static final long SONGS_BYTES = 20L * 1024 * 1024;
@@ -50,6 +50,7 @@ public class MediaService {
     private final RoundVoider roundVoider;
     private final GameClock clock;
     private final AudioClipper clipper;
+    private final VideoStore videos;
     private final Cache<UUID, Media> cache = Caffeine.newBuilder()
             .maximumWeight(CACHE_BYTES).weigher((UUID token, Media media) -> media.bytes().length)
             .expireAfterAccess(Duration.ofDays(1)).build();
@@ -60,12 +61,13 @@ public class MediaService {
     private final Cache<UUID, Failures> failures = Caffeine.newBuilder().expireAfterWrite(Duration.ofMinutes(30)).build();
 
     public MediaService(@Qualifier("gameMediaWebClient") WebClient webClient, MediaAssetRepository repository,
-                        RoundVoider roundVoider, GameClock clock, AudioClipper clipper) {
+                        RoundVoider roundVoider, GameClock clock, AudioClipper clipper, VideoStore videos) {
         this.webClient = webClient;
         this.repository = repository;
         this.roundVoider = roundVoider;
         this.clock = clock;
         this.clipper = clipper;
+        this.videos = videos;
     }
 
     public UUID register(String sourceUrl, MediaKind kind) {
@@ -73,7 +75,7 @@ public class MediaService {
         return repository.save(new MediaAsset(sourceUrl, kind, null)).getToken();
     }
 
-    /** Los primeros segundos de una canción; la canción entera nunca se entrega. */
+    /** Los primeros segundos de una canción. */
     public UUID registerClip(String sourceUrl, int seconds) {
         requireKnownHost(sourceUrl);
         return repository.save(new MediaAsset(sourceUrl, MediaKind.AUDIO, seconds)).getToken();
@@ -102,7 +104,17 @@ public class MediaService {
     /** Deja descargados los archivos de unas rondas: así una caída del origen durante el día no afecta a nadie. */
     public void warm(Collection<String> payloads) {
         payloads.stream().flatMap(p -> TOKEN.matcher(p).results()).map(m -> UUID.fromString(m.group())).distinct()
-                .filter(token -> cache.getIfPresent(token) == null).forEach(this::isReachable);
+                .filter(token -> cache.getIfPresent(token) == null).forEach(this::prepare);
+    }
+
+    /** Los videos se preparan aparte: tardan demasiado para esperarlos. */
+    private void prepare(UUID token) {
+        Optional<MediaAsset> video = repository.findById(token).filter(asset -> asset.getKind().isVideo());
+        if (video.isPresent()) {
+            videos.prepare(video.get().getSourceUrl());
+        } else {
+            isReachable(token);
+        }
     }
 
     /** Va preparando unos recortes en ese orden, varios a la vez y sin hacer esperar a nadie. */
@@ -133,6 +145,11 @@ public class MediaService {
         }
     }
 
+    /** Para elegir un video: comprueba que exista sin descargarlo ni prepararlo. */
+    public boolean isPublished(UUID token) {
+        return repository.findById(token).filter(asset -> videos.isPublished(asset.getSourceUrl())).isPresent();
+    }
+
     /** Huella del contenido, para detectar archivos repetidos; vacía si no carga. */
     public Optional<String> fingerprint(UUID token) {
         try {
@@ -145,8 +162,16 @@ public class MediaService {
     }
 
     private Media fetch(UUID token) {
+        Media cached = cache.getIfPresent(token);
+        if (cached != null) {
+            return cached;
+        }
+        MediaAsset asset = repository.findById(token).orElseThrow(MediaNotFoundException::new);
+        if (asset.getKind().isVideo()) {
+            return videos.load(asset.getSourceUrl(), asset.getKind()); // en disco: no caben en memoria
+        }
         // get() de Caffeine: varios jugadores a la vez provocan una sola descarga
-        return cache.get(token, t -> produce(repository.findById(t).orElseThrow(MediaNotFoundException::new)));
+        return cache.get(token, t -> produce(asset));
     }
 
     private Media produce(MediaAsset asset) {

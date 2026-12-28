@@ -22,7 +22,7 @@ class AnimeThemesClientTest {
     private static String anime(String type, String song) {
         return """
                 [{"animethemes":[{"type":"%s","sequence":1,"song":{"title":{"romaji":"%s"},"performances":[{"alias":"LiSA"}]},
-                 "animethemeentries":[{"spoiler":false,"nsfw":false,"videos":{"nodes":[{"overlap":"NONE","audio":{"link":"https://a.animethemes.moe/%s.ogg","size":10}}]}}]}]}]"""
+                 "animethemeentries":[{"spoiler":false,"nsfw":false,"videos":{"nodes":[{"overlap":"NONE","link":null,"size":1,"resolution":720,"nc":true,"subbed":false,"lyrics":false,"audio":{"link":"https://a.animethemes.moe/%s.ogg","size":10}}]}}]}]}]"""
                 .formatted(type, song, song);
     }
 
@@ -32,7 +32,7 @@ class AnimeThemesClientTest {
                 .findFirstOpenings(List.of(7, 8, 9), 100);
 
         assertThat(openings).containsOnlyKeys(7);
-        assertThat(openings.get(7)).isEqualTo(new AnimeThemesClient.Opening("Uno", "LiSA", "https://a.animethemes.moe/Uno.ogg"));
+        assertThat(openings.get(7)).isEqualTo(new AnimeThemesClient.Opening("Uno", "LiSA", "https://a.animethemes.moe/Uno.ogg", null));
     }
 
     @Test

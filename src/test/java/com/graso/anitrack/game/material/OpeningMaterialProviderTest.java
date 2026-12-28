@@ -3,7 +3,9 @@ package com.graso.anitrack.game.material;
 import com.graso.anitrack.game.GameFixtures;
 import com.graso.anitrack.game.GameJson;
 import com.graso.anitrack.game.engine.OpeningEngine;
+import com.graso.anitrack.game.media.MediaKind;
 import com.graso.anitrack.game.media.MediaService;
+import com.graso.anitrack.game.model.GameRules;
 import com.graso.anitrack.game.model.MaterialStatus;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -12,6 +14,7 @@ import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -19,7 +22,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 class OpeningMaterialProviderTest {
@@ -35,14 +37,15 @@ class OpeningMaterialProviderTest {
 
     private static String entry(boolean spoiler, String overlap, String file, int size) {
         return """
-                {"spoiler":%s,"nsfw":false,"videos":{"nodes":[{"overlap":"%s","audio":{"link":"https://a.animethemes.moe/%s.ogg","size":%d}}]}}"""
-                .formatted(spoiler, overlap, file, size);
+                {"spoiler":%s,"nsfw":false,"videos":{"nodes":[{"overlap":"%s","link":"https://v.animethemes.moe/%s.webm","size":40000000,"resolution":720,"nc":true,"subbed":false,"lyrics":false,"audio":{"link":"https://a.animethemes.moe/%s.ogg","size":%d}}]}}"""
+                .formatted(spoiler, overlap, file, file, size);
     }
 
     private Optional<String> find(HttpStatus status, String body) {
         WebClient client = WebClient.builder().exchangeFunction(r -> Mono.just(ClientResponse.create(status)
                 .header("Content-Type", MediaType.APPLICATION_JSON_VALUE).body(body).build())).build();
         when(media.registerClip(any(), anyInt())).thenAnswer(i -> UUID.randomUUID());
+        when(media.register(any(), any())).thenAnswer(i -> UUID.randomUUID());
         return new OpeningMaterialProvider(new AnimeThemesClient(client), media).findPayload(GameFixtures.anime(16498, 1).build());
     }
 
@@ -61,10 +64,49 @@ class OpeningMaterialProviderTest {
 
         assertThat(payload).returns("Guren no Yumiya", OpeningEngine.Payload::song)
                 .returns("Linked Horizon, Alias", OpeningEngine.Payload::artist).returns(16498, OpeningEngine.Payload::animeId);
-        assertThat(payload.clips()).hasSize(4).doesNotHaveDuplicates();
-        for (int seconds : new int[]{3, 8, 15, 30}) {
-            verify(media).registerClip(eq("https://a.animethemes.moe/OP1.ogg"), eq(seconds));
-        }
+        assertThat(payload.clips()).hasSize(1);
+        assertThat(payload.blurredVideo()).isNotNull().isNotEqualTo(payload.video());
+        verify(media).registerClip("https://a.animethemes.moe/OP1.ogg", GameRules.SONG_SECONDS);
+        verify(media).register("https://v.animethemes.moe/OP1.webm", MediaKind.BLURRED_VIDEO);
+        verify(media).register("https://v.animethemes.moe/OP1.webm", MediaKind.VIDEO);
+    }
+
+    private static String video(String file, long size, int resolution, boolean nc, boolean lyrics) {
+        return """
+                {"overlap":"NONE","link":"https://v.animethemes.moe/%s.webm","size":%d,"resolution":%d,"nc":%s,"subbed":false,"lyrics":%s,
+                 "audio":{"link":"https://a.animethemes.moe/%s.ogg","size":1}}""".formatted(file, size, resolution, nc, lyrics, file);
+    }
+
+    private Optional<String> videos(String... videos) {
+        return themes(theme("OP", 1, null, "\"A\"", "{\"spoiler\":false,\"nsfw\":false,\"videos\":{\"nodes\":[" + String.join(",", videos) + "]}}"));
+    }
+
+    @Test
+    void prefersTheLightestVideoWithoutCreditsOrLyrics() {
+        assertThat(videos(video("creditos", 10, 720, false, false), video("letra", 10, 720, true, true), video("chico", 10, 360, true, false),
+                video("pesado", 90_000_000, 1080, true, false), video("bueno", 40_000_000, 720, true, false))).isPresent();
+        verify(media).register("https://v.animethemes.moe/bueno.webm", MediaKind.VIDEO);
+    }
+
+    @Test
+    void anOpeningWithoutAUsableVideoIsNoMaterial() {
+        assertThat(videos(video("enorme", 500_000_000, 1080, true, false))).isEmpty();
+        verify(media, never()).registerClip(any(), anyInt());
+    }
+
+    @Test
+    void materialFromBeforeTheVideoIsNotUsed() {
+        OpeningMaterialProvider provider = new OpeningMaterialProvider(null, media);
+        UUID audio = UUID.randomUUID();
+        UUID video = UUID.randomUUID();
+        String old = "{\"animeId\":1,\"song\":\"A\",\"artist\":null,\"clips\":[\"" + audio + "\"]}";
+        String current = GameJson.write(new OpeningEngine.Payload(1, "A", null, List.of(audio), UUID.randomUUID(), video));
+        when(media.isReachable(audio)).thenReturn(true);
+        when(media.isPublished(video)).thenReturn(true);
+        assertThat(provider.isOutdated(old)).isTrue();
+        assertThat(provider.isUsable(old)).isFalse();
+        assertThat(provider.isOutdated(current)).isFalse();
+        assertThat(provider.isUsable(current)).isTrue();
     }
 
     @Test

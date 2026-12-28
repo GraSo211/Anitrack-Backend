@@ -2,6 +2,7 @@ package com.graso.anitrack.game.material;
 
 import com.graso.anitrack.game.GameJson;
 import com.graso.anitrack.game.engine.OpeningEngine;
+import com.graso.anitrack.game.media.MediaKind;
 import com.graso.anitrack.game.media.MediaService;
 import com.graso.anitrack.game.model.*;
 import lombok.RequiredArgsConstructor;
@@ -31,8 +32,17 @@ public class OpeningMaterialProvider implements MaterialProvider {
     @Override
     public Optional<String> findPayload(CatalogAnime anime) {
         return animeThemes.findFirstOpening(anime.getAnilistId(), MediaService.MAX_BYTES)
+                .filter(opening -> opening.videoUrl() != null)
                 .map(opening -> GameJson.write(new OpeningEngine.Payload(anime.getAnilistId(), opening.song(), opening.artist(),
-                        GameRules.CLIP_SECONDS.stream().map(s -> mediaService.registerClip(opening.audioUrl(), s)).toList())));
+                        List.of(mediaService.registerClip(opening.audioUrl(), GameRules.SONG_SECONDS)),
+                        mediaService.register(opening.videoUrl(), MediaKind.BLURRED_VIDEO),
+                        mediaService.register(opening.videoUrl(), MediaKind.VIDEO))));
+    }
+
+    /** El de antes solo tenía recortes de audio. */
+    @Override
+    public boolean isOutdated(String payload) {
+        return parse(payload).video() == null;
     }
 
     @Override
@@ -42,14 +52,15 @@ public class OpeningMaterialProvider implements MaterialProvider {
 
     @Override
     public boolean isUsable(String payload) {
-        return parse(payload).clips().stream().allMatch(mediaService::isReachable);
+        OpeningEngine.Payload opening = parse(payload);
+        return !isOutdated(payload) && mediaService.isReachable(opening.audio()) && mediaService.isPublished(opening.video());
     }
 
     @Override
     public Preview preview(String payload) {
         OpeningEngine.Payload opening = parse(payload);
         String label = opening.artist() == null ? opening.song() : opening.song() + " · " + opening.artist();
-        return new Preview(label, List.of(), opening.clips().get(opening.clips().size() - 1));
+        return new Preview(label, List.of(), opening.audio());
     }
 
     @Override

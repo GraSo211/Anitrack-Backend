@@ -38,6 +38,7 @@ class MediaServiceTest extends GameIntegrationTest {
     private int requests;
     private MediaService service;
     private final AudioClipper clipper = mock(AudioClipper.class);
+    private final VideoStore videos = mock(VideoStore.class);
 
     @BeforeEach
     void setUp() {
@@ -54,7 +55,7 @@ class MediaServiceTest extends GameIntegrationTest {
                             .header("Content-Type", contentType).header("Location", "https://evil.test/x").header("X-Origin", "secreto")
                             .body(Flux.just(new DefaultDataBufferFactory().wrap(body))).build());
                 }).build();
-        service = new MediaService(client, assets, voider, gameClock, clipper);
+        service = new MediaService(client, assets, voider, gameClock, clipper, videos);
     }
 
     @Test
@@ -147,6 +148,33 @@ class MediaServiceTest extends GameIntegrationTest {
             clock.now = clock.now.plusSeconds(301);
         }
         assertThat(rounds().get(0).isVoided()).isFalse();
+    }
+
+    /** Sin video se puede jugar con el audio; y calentar no espera a que se prepare. */
+    @Test
+    void videoProblemsNeverVoidARound() {
+        String url = "https://v.animethemes.moe/OP1.webm";
+        UUID token = service.register(url, MediaKind.BLURRED_VIDEO);
+        when(videos.load(url, MediaKind.BLURRED_VIDEO)).thenThrow(new MediaProcessingException("todavía no"));
+        challenge(GameType.CHARACTERS, TODAY, GameJson.write(new CharactersEngine.Payload(
+                List.of(new CharactersEngine.Item("A", List.of(), 1, token)))));
+        for (int i = 0; i < 4; i++) {
+            fail(token);
+            clock.now = clock.now.plusSeconds(301);
+        }
+        assertThat(rounds().get(0).isVoided()).isFalse();
+        clearInvocations(videos);
+        service.warm(List.of("{\"video\":\"" + token + "\"}"));
+        verify(videos).prepare(url);
+        verifyNoMoreInteractions(videos);
+        assertThat(requests).isZero();
+    }
+
+    /** Hibernate no agrega columnas ni valores a una restricción que ya existe en producción. */
+    @Test
+    void theKindColumnHasNoListOfAllowedValues() {
+        assertThat(jdbc.queryForList("select check_clause from information_schema.check_constraints", String.class))
+                .noneMatch(clause -> clause.contains("AUDIO"));
     }
 
     @Test

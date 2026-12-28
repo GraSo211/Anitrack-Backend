@@ -29,6 +29,11 @@ public interface MaterialProvider {
         return findPayload(anime).stream().toList();
     }
 
+    /** Si se guardó antes de un cambio del juego y hay que volver a buscarlo. */
+    default boolean isOutdated(String payload) {
+        return false;
+    }
+
     /** Si se puede usar sin que nadie lo haya revisado. */
     boolean safeForAutomatic(String payload);
 

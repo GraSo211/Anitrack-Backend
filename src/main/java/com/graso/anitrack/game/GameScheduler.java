@@ -34,6 +34,7 @@ public class GameScheduler {
     private final MediaService mediaService;
     private final DailyChallengeRepository challengeRepository;
     private final GameClock clock;
+    private final AtomicBoolean outdatedChecked = new AtomicBoolean();
 
     /** Primer arranque: sin catálogo no hay juegos. Deja armados los retos de hoy para que nadie espere. */
     @Scheduled(initialDelay = 5_000, fixedDelay = 300_000)
@@ -49,8 +50,11 @@ public class GameScheduler {
             return; // falló: se reintenta en unos minutos
         }
         prepare(clock.today());
-        run("archivos de hoy", () -> mediaService.warm(challengeRepository.findByDay(clock.today()).stream()
-                .flatMap(c -> c.getRounds().stream()).map(ChallengeRound::getPayload).toList()));
+        warm(clock.today());
+        warm(clock.today().plusDays(1)); // los videos tardan en prepararse: que estén listos a medianoche
+        if (outdatedChecked.compareAndSet(false, true)) {
+            refreshOutdated();
+        }
         if (firstLoad.get()) {
             collectAll(); // tarda varios minutos: después de que ya se pueda jugar
         }
@@ -63,12 +67,24 @@ public class GameScheduler {
 
     @Scheduled(cron = "0 0 5 * * *", zone = ZONE)
     public void collectMaterial() {
+        refreshOutdated(); // lo que no se pudo al arrancar
         collectAll();
     }
 
     @Scheduled(cron = "0 0 18 * * *", zone = ZONE)
     public void prepareTomorrow() {
         prepare(clock.today().plusDays(1));
+    }
+
+    private void warm(LocalDate day) {
+        run("archivos del " + day, () -> mediaService.warm(challengeRepository.findByDay(day).stream()
+                .flatMap(c -> c.getRounds().stream()).map(ChallengeRound::getPayload).toList()));
+    }
+
+    private void refreshOutdated() {
+        for (GameType type : GameType.values()) {
+            run("material anterior de " + type, () -> materialService.refreshOutdated(type, MATERIAL_PAUSE_MS));
+        }
     }
 
     private void prepare(LocalDate day) {

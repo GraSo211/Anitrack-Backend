@@ -13,11 +13,11 @@ import java.util.concurrent.TimeUnit;
 @Component
 public class AudioClipper {
 
-    private static final int TIMEOUT_SECONDS = 10;
+    private static final int TIMEOUT_SECONDS = 30;
     private static final double FADE_SECONDS = 0.2;
     private final Semaphore slots = new Semaphore(2);
 
-    /** MP3 con los primeros {@code seconds} segundos de música, sin el silencio inicial. */
+    /** MP3 con los primeros {@code seconds} segundos de música, o entera si dura menos, sin el silencio inicial. */
     public byte[] clip(byte[] source, int seconds) {
         Path input = null;
         Path output = null;

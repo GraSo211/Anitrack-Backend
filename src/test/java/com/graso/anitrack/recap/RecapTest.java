@@ -155,7 +155,7 @@ class RecapTest extends GameIntegrationTest {
     @Test
     void musicComesFromTheOpeningsAndIsAskedOnce() throws Exception {
         when(animeThemesClient.findFirstOpenings(java.util.List.of(501, 502), com.graso.anitrack.game.media.MediaService.MAX_BYTES))
-                .thenReturn(java.util.Map.of(501, new com.graso.anitrack.game.material.AnimeThemesClient.Opening("Tank!", "SEATBELTS", "https://a.animethemes.moe/x.ogg")));
+                .thenReturn(java.util.Map.of(501, new com.graso.anitrack.game.material.AnimeThemesClient.Opening("Tank!", "SEATBELTS", "https://a.animethemes.moe/x.ogg", null)));
         java.util.UUID clip = java.util.UUID.randomUUID();
         when(mediaService.sharedClip("https://a.animethemes.moe/x.ogg", 40)).thenReturn(clip);
         String first = music("501,502").andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(1)))

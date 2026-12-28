@@ -3,6 +3,7 @@ package com.graso.anitrack.game.engine;
 import com.graso.anitrack.game.GameJson;
 import com.graso.anitrack.game.catalog.CatalogOption;
 import com.graso.anitrack.game.catalog.CatalogService;
+import com.graso.anitrack.game.model.GameRules;
 import com.graso.anitrack.game.model.GameType;
 import org.springframework.stereotype.Component;
 
@@ -31,6 +32,11 @@ public class SceneEngine extends LevelRoundEngine {
     @Override
     public GameType type() {
         return GameType.SCENE;
+    }
+
+    @Override
+    protected List<Integer> levelPoints() {
+        return GameRules.LEVEL_POINTS;
     }
 
     @Override
