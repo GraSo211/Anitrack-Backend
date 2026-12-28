@@ -13,7 +13,7 @@ RUN curl -fsSL "https://github.com/FFmpeg/FFmpeg/archive/refs/tags/n${FFMPEG_VER
     && echo "${FFMPEG_SHA256}  ffmpeg.tar.gz" | sha256sum -c - \
     && tar -xzf ffmpeg.tar.gz --strip-components=1
 
-# estático, para que funcione en Alpine. Si AudioClipper o VideoTranscoder usan otro filtro o formato, hay que añadirlo aquí
+# estático, para no instalar sus librerías en la imagen final. Si AudioClipper o VideoTranscoder usan otro filtro o formato, hay que añadirlo aquí
 RUN ./configure \
         --disable-everything --disable-autodetect --disable-network --disable-doc --disable-debug \
         --disable-ffplay --disable-ffprobe \
@@ -49,7 +49,8 @@ RUN ./mvnw clean package -DskipTests
 RUN java -Djarmode=tools -jar target/*.jar extract --layers --application-filename app.jar --destination extracted
 
 # STAGE 3: Run app
-FROM eclipse-temurin:21-jre-alpine
+# no usar Alpine: las librerías nativas de netty necesitan glibc y sin ellas falla toda consulta HTTPS externa
+FROM eclipse-temurin:21-jre
 
 # set working directory
 WORKDIR /app
