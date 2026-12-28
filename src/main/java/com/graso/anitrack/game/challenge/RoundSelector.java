@@ -15,7 +15,8 @@ import java.util.random.RandomGenerator;
 
 /**
  * Elige el material de un día. Para cada lugar prueba, en orden: aprobado descansado, pendiente
- * seguro, aprobado usado hace más tiempo, aprobado de otra dificultad y pendiente ya usado.
+ * seguro, aprobado usado hace más tiempo, aprobado de otra dificultad y pendiente ya usado. Lo que quedó fuera de
+ * las dificultades del juego solo se usa si no hay nada más.
  */
 @Component
 @RequiredArgsConstructor
@@ -80,11 +81,14 @@ public class RoundSelector {
             Predicate<GameMaterial> approved = m -> m.getStatus() == MaterialStatus.APPROVED;
             Predicate<GameMaterial> pending = m -> m.getStatus() == MaterialStatus.PENDING;
             Predicate<GameMaterial> rested = m -> m.getLastUsedOn() == null || !m.getLastUsedOn().isAfter(restedSince);
-            Predicate<GameMaterial> fits = m -> matches(m, difficulty);
+            Predicate<GameMaterial> fits = m -> difficulty == null || difficulty(m) == difficulty;
+            Predicate<GameMaterial> playable = m -> difficulty(m) != null;
 
             return first(approved.and(rested).and(fits), null)
                     .or(() -> first(pending.and(rested).and(fits).and(this::safe), null))
                     .or(() -> first(approved.and(fits), OLDEST_FIRST))
+                    .or(() -> first(approved.and(playable), OLDEST_FIRST))
+                    .or(() -> first(pending.and(playable).and(this::safe), OLDEST_FIRST))
                     .or(() -> first(approved, OLDEST_FIRST))
                     .or(() -> first(pending.and(this::safe), OLDEST_FIRST));
         }
@@ -115,9 +119,8 @@ public class RoundSelector {
             return catalog.find(material.getAnilistId()).map(CatalogAnime::getFranchiseId).orElse(null);
         }
 
-        private boolean matches(GameMaterial material, Difficulty difficulty) {
-            return difficulty == null || catalog.find(material.getAnilistId())
-                    .map(a -> Difficulty.of(a.getPopularityRank()) == difficulty).orElse(false);
+        private Difficulty difficulty(GameMaterial material) {
+            return catalog.find(material.getAnilistId()).map(a -> catalog.difficulty(provider.type(), a)).orElse(null);
         }
     }
 }

@@ -1,7 +1,9 @@
 package com.graso.anitrack.game.catalog;
 
 import com.graso.anitrack.game.GameFixtures;
+import com.graso.anitrack.game.model.CatalogAnime;
 import com.graso.anitrack.game.model.Difficulty;
+import com.graso.anitrack.game.model.GameType;
 import com.graso.anitrack.game.repository.CatalogAnimeRepository;
 import org.junit.jupiter.api.Test;
 
@@ -48,6 +50,26 @@ class CatalogServiceTest {
         assertThat(Difficulty.of(151)).isEqualTo(Difficulty.HARD);
         assertThat(Difficulty.of(300)).isEqualTo(Difficulty.HARD);
         assertThat(Difficulty.of(301)).isNull();
+    }
+
+    @Test
+    void scenesLeaveOutTheBestKnownFranchises() {
+        when(repository.findAllByOrderByPopularityRankAsc()).thenReturn(List.of(
+                GameFixtures.anime(1, 50).franchiseId(1).build(),
+                GameFixtures.anime(2, 51).build(),
+                GameFixtures.anime(3, 150).franchiseId(3).build(),
+                GameFixtures.anime(4, 151).build(),
+                GameFixtures.anime(5, 200).franchiseId(1).build(), // otra temporada de una serie muy conocida
+                GameFixtures.anime(6, 300).build(),
+                GameFixtures.anime(7, 301).build(),
+                GameFixtures.anime(8, 400).franchiseId(3).build(),
+                GameFixtures.anime(9, 600).build(),
+                GameFixtures.anime(10, 601).build()));
+
+        assertThat(service.byDifficulty(GameType.SCENE, Difficulty.EASY)).extracting(CatalogAnime::getAnilistId).containsExactly(2, 3, 8);
+        assertThat(service.byDifficulty(GameType.SCENE, Difficulty.MEDIUM)).extracting(CatalogAnime::getAnilistId).containsExactly(4, 6);
+        assertThat(service.byDifficulty(GameType.SCENE, Difficulty.HARD)).extracting(CatalogAnime::getAnilistId).containsExactly(7, 9);
+        assertThat(service.byDifficulty(GameType.OPENING, Difficulty.HARD)).extracting(CatalogAnime::getAnilistId).containsExactly(4, 5, 6);
     }
 
     @Test

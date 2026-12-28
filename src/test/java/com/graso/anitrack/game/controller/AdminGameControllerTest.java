@@ -68,12 +68,14 @@ class AdminGameControllerTest extends GameIntegrationTest {
     @Test
     void listsAndReviewsMaterial() throws Exception {
         String frames = IntStream.range(0, 4).mapToObj(i -> "\"" + UUID.randomUUID() + "\"").toList().toString();
-        GameMaterial scene = materialRepository.save(new GameMaterial(GameType.SCENE, 1, MaterialStatus.PENDING,
-                "{\"animeId\":1,\"frames\":" + frames + "}"));
+        catalogRepository.save(GameFixtures.anime(60, 60).build());
+        catalogService.invalidate();
+        GameMaterial scene = materialRepository.save(new GameMaterial(GameType.SCENE, 60, MaterialStatus.PENDING,
+                "{\"animeId\":60,\"frames\":" + frames + "}"));
 
         mvc.perform(as("admin", get(API + "/materials").param("game", "escena").param("status", "PENDING")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
-                .andExpect(jsonPath("$.items[0].anime.id").value(1)).andExpect(jsonPath("$.items[0].difficulty").value("EASY"))
+                .andExpect(jsonPath("$.items[0].anime.id").value(60)).andExpect(jsonPath("$.items[0].difficulty").value("EASY"))
                 .andExpect(jsonPath("$.items[0].preview.images", hasSize(4)));
         mvc.perform(as("admin", patch(API + "/materials/" + scene.getId()).content("{\"status\":\"APPROVED\"}"))).andExpect(status().isNoContent());
         assertThat(materialRepository.findById(scene.getId()).orElseThrow().getStatus()).isEqualTo(MaterialStatus.APPROVED);
@@ -130,13 +132,14 @@ class AdminGameControllerTest extends GameIntegrationTest {
 
     @Test
     void stockIsTheScarcestDifficulty() throws Exception {
-        // Escena usa por día 2 fáciles, 2 medias y 1 difícil
-        catalogRepository.saveAll(IntStream.rangeClosed(10, 60).mapToObj(i -> GameFixtures.anime(i, i * 5).build()).toList());
+        // Escena usa por día 1 fácil, 2 medias y 2 difíciles
+        catalogRepository.deleteAll();
+        catalogRepository.saveAll(IntStream.rangeClosed(10, 60).mapToObj(i -> GameFixtures.anime(i, i * 10).build()).toList());
         catalogService.invalidate();
         catalogRepository.findAll().forEach(a -> materialRepository.save(new GameMaterial(GameType.SCENE, a.getAnilistId(), MaterialStatus.APPROVED, "{}")));
         var byDifficulty = catalogRepository.findAll().stream().collect(java.util.stream.Collectors.groupingBy(
-                a -> Difficulty.of(a.getPopularityRank()), java.util.stream.Collectors.counting()));
-        long expected = Math.min(Math.min(byDifficulty.get(Difficulty.EASY) / 2, byDifficulty.get(Difficulty.MEDIUM) / 2), byDifficulty.get(Difficulty.HARD));
+                a -> Difficulty.ofScene(a.getPopularityRank()), java.util.stream.Collectors.counting()));
+        long expected = Math.min(Math.min(byDifficulty.get(Difficulty.EASY), byDifficulty.get(Difficulty.MEDIUM) / 2), byDifficulty.get(Difficulty.HARD) / 2);
         assertThat(expected).isPositive();
 
         mvc.perform(as("admin", get(API + "/stock"))).andExpect(status().isOk())
