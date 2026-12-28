@@ -30,10 +30,11 @@ class RoundSelectorTest {
     private final Set<Integer> broken = new HashSet<>();
     private final Map<Integer, Integer> franchises = new HashMap<>();
     private List<MaterialProvider.RoundPlan> plan = List.of(new MaterialProvider.RoundPlan(EASY, 1));
+    private GameType type = GameType.OPENING;
     private RoundSelector selector;
 
     private final MaterialProvider provider = new MaterialProvider() {
-        public GameType type() { return GameType.SCENE; }
+        public GameType type() { return type; }
         public MaterialStatus initialStatus() { return PENDING; }
         public Optional<String> findPayload(CatalogAnime anime) { return Optional.empty(); }
         public boolean safeForAutomatic(String payload) { return !unsafe.contains(Integer.valueOf(payload)); }
@@ -59,7 +60,7 @@ class RoundSelectorTest {
 
     /** El id es también el puesto de popularidad: 1-50 fácil, 51-150 medio, 151-300 difícil. */
     private void material(int id, MaterialStatus status, LocalDate lastUsed) {
-        GameMaterial material = new GameMaterial(GameType.SCENE, id, status, String.valueOf(id));
+        GameMaterial material = new GameMaterial(type, id, status, String.valueOf(id));
         if (lastUsed != null) {
             material.markUsed(lastUsed);
         }
@@ -114,6 +115,15 @@ class RoundSelectorTest {
     void lastResortIsApprovedOfAnotherDifficulty() {
         material(200, APPROVED, null);
         assertThat(only()).returns("200", SelectedRound::payload).returns(EASY, SelectedRound::difficulty);
+    }
+
+    @Test
+    void scenesUseTheBestKnownAnimeOnlyWithoutAlternatives() {
+        type = GameType.SCENE;
+        material(1, APPROVED, null);
+        assertThat(only().payload()).isEqualTo("1");
+        material(200, PENDING, DAY.minusDays(1));
+        assertThat(only().payload()).isEqualTo("200");
     }
 
     @Test

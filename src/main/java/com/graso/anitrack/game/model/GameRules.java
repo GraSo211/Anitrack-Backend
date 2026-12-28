@@ -18,6 +18,8 @@ public final class GameRules {
     public static final List<Integer> CLIP_SECONDS = List.of(3, 8, 15, 30);
     public static final List<Difficulty> LEVEL_ROUNDS = List.of(
             Difficulty.EASY, Difficulty.EASY, Difficulty.MEDIUM, Difficulty.MEDIUM, Difficulty.HARD);
+    public static final List<Difficulty> SCENE_ROUNDS = List.of(
+            Difficulty.EASY, Difficulty.MEDIUM, Difficulty.MEDIUM, Difficulty.HARD, Difficulty.HARD);
 
     public static final int PORTRAITS = 4;
     public static final int NAME_POINTS = 400;

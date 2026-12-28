@@ -77,6 +77,10 @@ class FirstLoadTest extends GameIntegrationTest {
         new CatalogRefresher(aniListClient, seed, catalogRepository, catalogService, transactions).loadSeed();
 
         assertThat(catalogService.isEmpty()).isFalse();
+        for (Difficulty difficulty : Difficulty.values()) {
+            assertThat(catalogService.byDifficulty(GameType.SCENE, difficulty)).isNotEmpty()
+                    .allMatch(a -> seed.episodes(a.getAnilistId()).isPresent());
+        }
         verifyNoInteractions(aniListClient);
     }
 

@@ -64,7 +64,7 @@ public class MaterialService {
         int found = 0;
         for (Difficulty difficulty : perDay.keySet()) {
             int share = Math.ceilDiv(limit * perDay.get(difficulty), total);
-            List<CatalogAnime> candidates = new ArrayList<>(catalog.byDifficulty(difficulty).stream()
+            List<CatalogAnime> candidates = new ArrayList<>(catalog.byDifficulty(type, difficulty).stream()
                     .filter(a -> !known.contains(a.getAnilistId()))
                     .filter(a -> withoutMaterial.getIfPresent(key(type, a)) == null)
                     .toList());

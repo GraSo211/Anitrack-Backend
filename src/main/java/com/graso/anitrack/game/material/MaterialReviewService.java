@@ -89,7 +89,7 @@ public class MaterialReviewService {
     /** Sin los animes que salieron del catálogo: ya no se pueden usar. */
     private List<Entry> entries(List<GameMaterial> materials) {
         return materials.stream().flatMap(m -> catalog.find(m.getAnilistId())
-                .map(a -> new Entry(m, a, Difficulty.of(a.getPopularityRank())))
+                .map(a -> new Entry(m, a, catalog.difficulty(m.getGameType(), a)))
                 .filter(e -> e.difficulty() != null).stream()).toList();
     }
 }

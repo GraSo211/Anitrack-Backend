@@ -2,6 +2,7 @@ package com.graso.anitrack.game.catalog;
 
 import com.graso.anitrack.game.model.CatalogAnime;
 import com.graso.anitrack.game.model.Difficulty;
+import com.graso.anitrack.game.model.GameType;
 import com.graso.anitrack.game.repository.CatalogAnimeRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -23,7 +24,7 @@ public class CatalogService {
     private record Indexed(CatalogAnime anime, List<String> names) {
     }
 
-    private record Snapshot(List<Indexed> ordered, Map<Integer, CatalogAnime> byId) {
+    private record Snapshot(List<Indexed> ordered, Map<Integer, CatalogAnime> byId, Map<Integer, Integer> franchiseRanks) {
     }
 
     public void invalidate() {
@@ -63,11 +64,18 @@ public class CatalogService {
         return first.isPresent() && second.isPresent() && first.get().getFranchiseId() == second.get().getFranchiseId();
     }
 
+    /** Dificultad de ese anime en ese juego; {@code null} si no debe salir. */
+    public Difficulty difficulty(GameType type, CatalogAnime anime) {
+        return type == GameType.SCENE
+                ? Difficulty.ofScene(snapshot().franchiseRanks().getOrDefault(anime.getFranchiseId(), anime.getPopularityRank()))
+                : Difficulty.of(anime.getPopularityRank());
+    }
+
     /** Animes de esa dificultad, del más al menos popular. Con {@code null}, todos los que pueden salir en un reto. */
-    public List<CatalogAnime> byDifficulty(Difficulty difficulty) {
+    public List<CatalogAnime> byDifficulty(GameType type, Difficulty difficulty) {
         return snapshot().ordered().stream().map(Indexed::anime)
                 .filter(a -> {
-                    Difficulty own = Difficulty.of(a.getPopularityRank());
+                    Difficulty own = difficulty(type, a);
                     return difficulty == null ? own != null : own == difficulty;
                 })
                 .toList();
@@ -79,7 +87,8 @@ public class CatalogService {
             List<CatalogAnime> animes = repository.findAllByOrderByPopularityRankAsc();
             current = new Snapshot(
                     animes.stream().map(a -> new Indexed(a, names(a))).toList(),
-                    animes.stream().collect(Collectors.toMap(CatalogAnime::getAnilistId, a -> a)));
+                    animes.stream().collect(Collectors.toMap(CatalogAnime::getAnilistId, a -> a)),
+                    animes.stream().collect(Collectors.toMap(CatalogAnime::getFranchiseId, CatalogAnime::getPopularityRank, Math::min)));
             // un catálogo vacío no se recuerda: puede estar cargándose por primera vez
             snapshot = animes.isEmpty() ? null : current;
         }
