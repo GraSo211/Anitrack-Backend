@@ -27,6 +27,7 @@ import static org.mockito.Mockito.*;
 class OpeningMaterialProviderTest {
 
     private final MediaService media = mock(MediaService.class);
+    private boolean videos = true;
 
     private static String theme(String type, int sequence, String group, String song, String entries) {
         return """
@@ -46,7 +47,7 @@ class OpeningMaterialProviderTest {
                 .header("Content-Type", MediaType.APPLICATION_JSON_VALUE).body(body).build())).build();
         when(media.registerClip(any(), anyInt())).thenAnswer(i -> UUID.randomUUID());
         when(media.register(any(), any())).thenAnswer(i -> UUID.randomUUID());
-        return new OpeningMaterialProvider(new AnimeThemesClient(client), media).findPayload(GameFixtures.anime(16498, 1).build());
+        return new OpeningMaterialProvider(new AnimeThemesClient(client), media, videos).findPayload(GameFixtures.anime(16498, 1).build());
     }
 
     private Optional<String> themes(String... themes) {
@@ -96,7 +97,7 @@ class OpeningMaterialProviderTest {
 
     @Test
     void materialFromBeforeTheVideoIsNotUsed() {
-        OpeningMaterialProvider provider = new OpeningMaterialProvider(null, media);
+        OpeningMaterialProvider provider = new OpeningMaterialProvider(null, media, true);
         UUID audio = UUID.randomUUID();
         UUID video = UUID.randomUUID();
         String old = "{\"animeId\":1,\"song\":\"A\",\"artist\":null,\"clips\":[\"" + audio + "\"]}";
@@ -107,6 +108,23 @@ class OpeningMaterialProviderTest {
         assertThat(provider.isUsable(old)).isFalse();
         assertThat(provider.isOutdated(current)).isFalse();
         assertThat(provider.isUsable(current)).isTrue();
+    }
+
+    @Test
+    void withoutVideosTheSongIsEnoughAndOldMaterialStillWorks() {
+        videos = false;
+        OpeningEngine.Payload payload = GameJson.read(videos(video("enorme", 500_000_000, 1080, true, false)).orElseThrow(), OpeningEngine.Payload.class);
+        assertThat(payload).returns(null, OpeningEngine.Payload::video).returns(null, OpeningEngine.Payload::blurredVideo);
+        verify(media, never()).register(any(), any());
+
+        OpeningMaterialProvider provider = new OpeningMaterialProvider(null, media, false);
+        UUID audio = UUID.randomUUID();
+        String old = "{\"animeId\":1,\"song\":\"A\",\"artist\":null,\"clips\":[\"" + UUID.randomUUID() + "\",\"" + audio + "\"]}";
+        when(media.isReachable(audio)).thenReturn(true);
+        assertThat(provider.isOutdated(old)).isTrue();
+        assertThat(provider.isUsable(old)).isTrue();
+        assertThat(provider.isOutdated(GameJson.write(payload))).isFalse();
+        verify(media, never()).isPublished(any());
     }
 
     @Test
@@ -128,6 +146,6 @@ class OpeningMaterialProviderTest {
 
     @Test
     void isApprovedOnArrival() {
-        assertThat(new OpeningMaterialProvider(null, media).initialStatus()).isEqualTo(MaterialStatus.APPROVED);
+        assertThat(new OpeningMaterialProvider(null, media, true).initialStatus()).isEqualTo(MaterialStatus.APPROVED);
     }
 }

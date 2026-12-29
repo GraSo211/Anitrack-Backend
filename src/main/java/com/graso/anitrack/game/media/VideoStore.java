@@ -7,6 +7,7 @@ import com.github.benmanes.caffeine.cache.RemovalCause;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.core.io.buffer.DataBufferUtils;
 import org.springframework.http.HttpHeaders;
@@ -60,6 +61,7 @@ public class VideoStore {
 
     private final WebClient webClient;
     private final VideoTranscoder transcoder;
+    private final boolean enabled;
     private final Path folder;
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
     /** De a uno: convertir ocupa el procesador. */
@@ -68,9 +70,11 @@ public class VideoStore {
     /** Los que fallaron hace poco: no se insiste en cada pedido. */
     private final Cache<String, Boolean> failed = Caffeine.newBuilder().maximumSize(1000).expireAfterWrite(Duration.ofMinutes(30)).build();
 
-    public VideoStore(@Qualifier("gameMediaWebClient") WebClient webClient, VideoTranscoder transcoder) throws IOException {
+    public VideoStore(@Qualifier("gameMediaWebClient") WebClient webClient, VideoTranscoder transcoder,
+                      @Value("${anitrack.games.videos:false}") boolean enabled) throws IOException {
         this.webClient = webClient;
         this.transcoder = transcoder;
+        this.enabled = enabled;
         this.folder = Files.createTempDirectory("anitrack-videos");
         this.ready = Caffeine.newBuilder().executor(executor)
                 .maximumWeight(STORE_BYTES).weigher((String url, Versions versions) -> (int) versions.bytes())
@@ -119,6 +123,9 @@ public class VideoStore {
     }
 
     private Versions produce(String sourceUrl) {
+        if (!enabled) {
+            throw new MediaProcessingException("los videos están desactivados");
+        }
         if (failed.getIfPresent(sourceUrl) != null) {
             throw new MediaProcessingException("falló hace poco");
         }
