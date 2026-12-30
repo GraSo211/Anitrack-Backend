@@ -54,6 +54,8 @@ anitrack:
   games:
     # false apaga las tareas programadas (catálogo, material y retos)
     enabled: ${GAMES_ENABLED:true}
+    # openings con video: convertirlos necesita 1 GB de memoria; con 512 MB el servidor se cae
+    videos: ${GAMES_VIDEOS:false}
     zone: ${GAMES_ZONE:America/Argentina/Buenos_Aires}
   admin:
     root-username: ${ADMIN_ROOT_USERNAME:graso}

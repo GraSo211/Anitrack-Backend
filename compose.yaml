@@ -31,6 +31,7 @@ services:
       - 'DEEPL_API_KEY=${DEEPL_API_KEY}'
       - 'AZURE_TRANSLATOR_KEY=${AZURE_TRANSLATOR_KEY}'
       - 'AZURE_TRANSLATOR_REGION=${AZURE_TRANSLATOR_REGION}'
+      - 'GAMES_VIDEOS=${GAMES_VIDEOS:-false}'
     depends_on:
       postgres:
         condition: service_healthy

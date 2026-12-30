@@ -57,12 +57,19 @@ class VideoStoreTest {
                     .header("Content-Length", String.valueOf(length))
                     .body(Flux.defer(() -> Flux.just(new DefaultDataBufferFactory().wrap(body)))).build());
         }).build();
-        store = new VideoStore(client, new VideoTranscoder());
+        store = new VideoStore(client, new VideoTranscoder(), true);
     }
 
     @AfterEach
     void tearDown() throws Exception {
         store.close();
+    }
+
+    @Test
+    void disabledItNeverDownloadsNorConverts() throws Exception {
+        VideoStore disabled = new VideoStore(null, null, false);
+        assertThatThrownBy(() -> disabled.load(URL, MediaKind.VIDEO)).isInstanceOf(MediaProcessingException.class);
+        disabled.close();
     }
 
     @Test

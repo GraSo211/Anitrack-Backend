@@ -5,18 +5,26 @@ import com.graso.anitrack.game.engine.OpeningEngine;
 import com.graso.anitrack.game.media.MediaKind;
 import com.graso.anitrack.game.media.MediaService;
 import com.graso.anitrack.game.model.*;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Optional;
 
 @Component
-@RequiredArgsConstructor
 public class OpeningMaterialProvider implements MaterialProvider {
 
     private final AnimeThemesClient animeThemes;
     private final MediaService mediaService;
+    /** Sin videos, las rondas se juegan solo con la canción. */
+    private final boolean videos;
+
+    public OpeningMaterialProvider(AnimeThemesClient animeThemes, MediaService mediaService,
+                                   @Value("${anitrack.games.videos:false}") boolean videos) {
+        this.animeThemes = animeThemes;
+        this.mediaService = mediaService;
+        this.videos = videos;
+    }
 
     @Override
     public GameType type() {
@@ -32,17 +40,18 @@ public class OpeningMaterialProvider implements MaterialProvider {
     @Override
     public Optional<String> findPayload(CatalogAnime anime) {
         return animeThemes.findFirstOpening(anime.getAnilistId(), MediaService.MAX_BYTES)
-                .filter(opening -> opening.videoUrl() != null)
+                .filter(opening -> !videos || opening.videoUrl() != null)
                 .map(opening -> GameJson.write(new OpeningEngine.Payload(anime.getAnilistId(), opening.song(), opening.artist(),
                         List.of(mediaService.registerClip(opening.audioUrl(), GameRules.SONG_SECONDS)),
-                        mediaService.register(opening.videoUrl(), MediaKind.BLURRED_VIDEO),
-                        mediaService.register(opening.videoUrl(), MediaKind.VIDEO))));
+                        videos ? mediaService.register(opening.videoUrl(), MediaKind.BLURRED_VIDEO) : null,
+                        videos ? mediaService.register(opening.videoUrl(), MediaKind.VIDEO) : null)));
     }
 
-    /** El de antes solo tenía recortes de audio. */
+    /** El de antes tenía recortes en vez de la canción entera, y ningún video. */
     @Override
     public boolean isOutdated(String payload) {
-        return parse(payload).video() == null;
+        OpeningEngine.Payload opening = parse(payload);
+        return opening.clips().size() > 1 || videos && opening.video() == null;
     }
 
     @Override
@@ -53,7 +62,8 @@ public class OpeningMaterialProvider implements MaterialProvider {
     @Override
     public boolean isUsable(String payload) {
         OpeningEngine.Payload opening = parse(payload);
-        return !isOutdated(payload) && mediaService.isReachable(opening.audio()) && mediaService.isPublished(opening.video());
+        return mediaService.isReachable(opening.audio())
+                && (!videos || opening.video() != null && mediaService.isPublished(opening.video()));
     }
 
     @Override
