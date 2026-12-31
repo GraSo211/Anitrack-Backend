@@ -21,8 +21,8 @@ class AnimeThemesClientTest {
 
     private static String anime(String type, String song) {
         return """
-                [{"animethemes":[{"type":"%s","sequence":1,"song":{"title":{"romaji":"%s"},"performances":[{"alias":"LiSA"}]},
-                 "animethemeentries":[{"spoiler":false,"nsfw":false,"videos":{"nodes":[{"overlap":"NONE","link":null,"size":1,"resolution":720,"nc":true,"subbed":false,"lyrics":false,"audio":{"link":"https://a.animethemes.moe/%s.ogg","size":10}}]}}]}]}]"""
+                [{"themes":[{"type":"%s","sequence":1,"song":{"title":{"romaji":"%s"},"staff":[{"alias":"LiSA"}]},
+                 "entries":[{"spoiler":false,"nsfw":false,"videos":{"nodes":[{"overlap":"NONE","link":null,"size":1,"resolution":720,"nc":true,"subbed":false,"lyrics":false,"audio":{"link":"https://a.animethemes.moe/%s.ogg","size":10}}]}}]}]}]"""
                 .formatted(type, song, song);
     }
 
