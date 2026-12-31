@@ -121,7 +121,8 @@ public class ChallengeService {
             return List.of();
         }
         Set<Integer> used = franchisesUsedOn(day);
-        return selector.select(provider.get(), day, used).orElseGet(() -> {
+        // antes de rellenar una ronda difícil con un anime conocido, se busca material nuevo
+        return selector.selectExact(provider.get(), day, used).orElseGet(() -> {
             materialService.collectForOneDay(type);
             return selector.select(provider.get(), day, used).orElse(List.of());
         });

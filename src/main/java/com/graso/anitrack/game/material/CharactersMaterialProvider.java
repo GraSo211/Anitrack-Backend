@@ -21,6 +21,9 @@ public class CharactersMaterialProvider implements MaterialProvider {
     /** Imagen genérica de AniList para personajes sin retrato. */
     private static final String NO_PORTRAIT = "default.jpg";
 
+    /** AniList lo guarda como un personaje más, con la misma imagen en todos los animes: no se puede adivinar. */
+    private static final String NARRATOR = "Narrator";
+
     /** Con uno solo, los pocos animes fáciles se repetirían cada semana. */
     private static final int PER_ANIME = 5;
 
@@ -47,7 +50,7 @@ public class CharactersMaterialProvider implements MaterialProvider {
     public List<String> findPayloads(CatalogAnime anime) {
         return seed.characters(anime.getAnilistId())
                 .orElseGet(() -> aniListClient.findFavouriteCharacters(anime.getAnilistId(), PER_ANIME)).stream()
-                .filter(c -> !c.image().endsWith(NO_PORTRAIT))
+                .filter(c -> !c.image().endsWith(NO_PORTRAIT) && !c.name().equals(NARRATOR))
                 .map(c -> GameJson.write(new Item(c.name(), c.alternatives(), anime.getAnilistId(),
                         mediaService.register(c.image(), MediaKind.IMAGE)))).toList();
     }
@@ -59,7 +62,8 @@ public class CharactersMaterialProvider implements MaterialProvider {
 
     @Override
     public boolean isUsable(String payload) {
-        return mediaService.isReachable(GameJson.read(payload, Item.class).media());
+        Item item = GameJson.read(payload, Item.class);
+        return !item.name().equals(NARRATOR) && mediaService.isReachable(item.media());
     }
 
     @Override

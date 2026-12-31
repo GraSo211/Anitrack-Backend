@@ -66,9 +66,9 @@ public class CatalogService {
 
     /** Dificultad de ese anime en ese juego; {@code null} si no debe salir. */
     public Difficulty difficulty(GameType type, CatalogAnime anime) {
-        return type == GameType.SCENE
-                ? Difficulty.ofScene(snapshot().franchiseRanks().getOrDefault(anime.getFranchiseId(), anime.getPopularityRank()))
-                : Difficulty.of(anime.getPopularityRank());
+        return type == GameType.ANIDLE
+                ? Difficulty.of(anime.getPopularityRank())
+                : Difficulty.ofFranchise(snapshot().franchiseRanks().getOrDefault(anime.getFranchiseId(), anime.getPopularityRank()));
     }
 
     /** Animes de esa dificultad, del más al menos popular. Con {@code null}, todos los que pueden salir en un reto. */

@@ -18,10 +18,10 @@ public final class GameRules {
     public static final List<Integer> OPENING_POINTS = List.of(2_000, 1_000, 500);
     /** Tope de la canción entera; un opening de televisión dura un minuto y medio. */
     public static final int SONG_SECONDS = 240;
-    public static final List<Difficulty> LEVEL_ROUNDS = List.of(
-            Difficulty.EASY, Difficulty.EASY, Difficulty.MEDIUM, Difficulty.MEDIUM, Difficulty.HARD);
-    public static final List<Difficulty> SCENE_ROUNDS = List.of(
+    public static final List<Difficulty> OPENING_ROUNDS = List.of(
             Difficulty.EASY, Difficulty.MEDIUM, Difficulty.MEDIUM, Difficulty.HARD, Difficulty.HARD);
+    public static final List<Difficulty> SCENE_ROUNDS = List.of(
+            Difficulty.MEDIUM, Difficulty.MEDIUM, Difficulty.HARD, Difficulty.HARD, Difficulty.HARD);
 
     public static final int PORTRAITS = 4;
     public static final int NAME_POINTS = 400;

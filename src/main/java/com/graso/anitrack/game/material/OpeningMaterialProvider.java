@@ -75,7 +75,7 @@ public class OpeningMaterialProvider implements MaterialProvider {
 
     @Override
     public List<RoundPlan> plan() {
-        return GameRules.LEVEL_ROUNDS.stream().map(d -> new RoundPlan(d, 1)).toList();
+        return GameRules.OPENING_ROUNDS.stream().map(d -> new RoundPlan(d, 1)).toList();
     }
 
     @Override

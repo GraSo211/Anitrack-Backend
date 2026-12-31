@@ -80,6 +80,8 @@ class FirstLoadTest extends GameIntegrationTest {
         for (Difficulty difficulty : Difficulty.values()) {
             assertThat(catalogService.byDifficulty(GameType.SCENE, difficulty)).isNotEmpty()
                     .allMatch(a -> seed.episodes(a.getAnilistId()).isPresent());
+            assertThat(catalogService.byDifficulty(GameType.CHARACTERS, difficulty)).isNotEmpty()
+                    .allMatch(a -> seed.characters(a.getAnilistId()).isPresent());
         }
         verifyNoInteractions(aniListClient);
     }
