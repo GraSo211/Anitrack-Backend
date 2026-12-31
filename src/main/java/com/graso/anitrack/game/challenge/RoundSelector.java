@@ -15,8 +15,8 @@ import java.util.random.RandomGenerator;
 
 /**
  * Elige el material de un día. Para cada lugar prueba, en orden: aprobado descansado, pendiente
- * seguro, aprobado usado hace más tiempo, aprobado de otra dificultad y pendiente ya usado. Lo que quedó fuera de
- * las dificultades del juego solo se usa si no hay nada más.
+ * seguro, aprobado usado hace más tiempo, pendiente ya usado, y recién después material de otra dificultad. Lo que
+ * quedó fuera de las dificultades del juego solo se usa si no hay nada más.
  */
 @Component
 @RequiredArgsConstructor
@@ -28,7 +28,15 @@ public class RoundSelector {
 
     /** Vacío si no se puede completar ni siquiera repitiendo material. */
     public Optional<List<SelectedRound>> select(MaterialProvider provider, LocalDate day, Set<Integer> usedFranchises) {
-        Picker picker = new Picker(provider, day, usedFranchises);
+        return select(provider, new Picker(provider, day, usedFranchises, false));
+    }
+
+    /** Vacío si alguna ronda tendría que repetir material sin revisar o usar uno de otra dificultad. */
+    public Optional<List<SelectedRound>> selectExact(MaterialProvider provider, LocalDate day, Set<Integer> usedFranchises) {
+        return select(provider, new Picker(provider, day, usedFranchises, true));
+    }
+
+    private static Optional<List<SelectedRound>> select(MaterialProvider provider, Picker picker) {
         List<SelectedRound> rounds = new ArrayList<>();
         for (RoundPlan plan : provider.plan()) {
             Optional<SelectedRound> round = picker.pickRound(plan);
@@ -42,7 +50,7 @@ public class RoundSelector {
 
     /** Una sola ronda, para cambiar otra ya elegida. */
     public Optional<SelectedRound> selectOne(MaterialProvider provider, RoundPlan plan, LocalDate day, Set<Integer> usedFranchises) {
-        return new Picker(provider, day, usedFranchises).pickRound(plan);
+        return new Picker(provider, day, usedFranchises, false).pickRound(plan);
     }
 
     private class Picker {
@@ -50,13 +58,15 @@ public class RoundSelector {
                 Comparator.comparing(GameMaterial::getLastUsedOn, Comparator.nullsFirst(Comparator.naturalOrder()));
 
         private final MaterialProvider provider;
+        private final boolean exact;
         private final LocalDate restedSince;
         private final Set<Integer> franchises;
         private final List<GameMaterial> available;
         private final Map<UUID, Boolean> usable = new HashMap<>();
 
-        Picker(MaterialProvider provider, LocalDate day, Set<Integer> usedFranchises) {
+        Picker(MaterialProvider provider, LocalDate day, Set<Integer> usedFranchises, boolean exact) {
             this.provider = provider;
+            this.exact = exact;
             this.restedSince = day.minusDays(GameRules.REPEAT_DAYS);
             this.franchises = new HashSet<>(usedFranchises);
             this.available = new ArrayList<>(repository.findByGameTypeAndStatusNot(provider.type(), MaterialStatus.DISCARDED));
@@ -84,9 +94,13 @@ public class RoundSelector {
             Predicate<GameMaterial> fits = m -> difficulty == null || difficulty(m) == difficulty;
             Predicate<GameMaterial> playable = m -> difficulty(m) != null;
 
-            return first(approved.and(rested).and(fits), null)
+            Optional<GameMaterial> best = first(approved.and(rested).and(fits), null)
                     .or(() -> first(pending.and(rested).and(fits).and(this::safe), null))
-                    .or(() -> first(approved.and(fits), OLDEST_FIRST))
+                    .or(() -> first(approved.and(fits), OLDEST_FIRST));
+            if (exact || best.isPresent()) {
+                return best;
+            }
+            return first(pending.and(fits).and(this::safe), OLDEST_FIRST)
                     .or(() -> first(approved.and(playable), OLDEST_FIRST))
                     .or(() -> first(pending.and(playable).and(this::safe), OLDEST_FIRST))
                     .or(() -> first(approved, OLDEST_FIRST))

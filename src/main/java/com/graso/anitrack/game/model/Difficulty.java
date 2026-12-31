@@ -7,17 +7,17 @@ public enum Difficulty {
 
     private final int from;
     private final int to;
-    private final int sceneFrom;
-    private final int sceneTo;
+    private final int franchiseFrom;
+    private final int franchiseTo;
 
-    Difficulty(int from, int to, int sceneFrom, int sceneTo) {
+    Difficulty(int from, int to, int franchiseFrom, int franchiseTo) {
         this.from = from;
         this.to = to;
-        this.sceneFrom = sceneFrom;
-        this.sceneTo = sceneTo;
+        this.franchiseFrom = franchiseFrom;
+        this.franchiseTo = franchiseTo;
     }
 
-    /** Dificultad según el puesto de popularidad; {@code null} si el anime es demasiado desconocido para un reto. */
+    /** Dificultad según el puesto de popularidad del propio anime (Anidle); {@code null} si el anime es demasiado desconocido para un reto. */
     public static Difficulty of(int popularityRank) {
         for (Difficulty difficulty : values()) {
             if (popularityRank >= difficulty.from && popularityRank <= difficulty.to) {
@@ -28,15 +28,15 @@ public enum Difficulty {
     }
 
     /**
-     * Dificultad en Escena, con animes menos conocidos que en los otros juegos.
+     * Dificultad en Escena, Personajes y Openings: sin las 50 franquicias más conocidas, que se reconocen al instante.
      *
      * @param franchiseRank puesto del anime más popular de la franquicia: una temporada poco vista de una
      *                      serie famosa se reconoce igual de fácil
      * @return {@code null} si es demasiado conocido o demasiado desconocido
      */
-    public static Difficulty ofScene(int franchiseRank) {
+    public static Difficulty ofFranchise(int franchiseRank) {
         for (Difficulty difficulty : values()) {
-            if (franchiseRank >= difficulty.sceneFrom && franchiseRank <= difficulty.sceneTo) {
+            if (franchiseRank >= difficulty.franchiseFrom && franchiseRank <= difficulty.franchiseTo) {
                 return difficulty;
             }
         }

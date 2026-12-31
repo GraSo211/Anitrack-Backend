@@ -32,15 +32,15 @@ public class AnimeThemesClient {
             .thenComparingLong(Video::size);
     private static final String THEMES = """
             {
-                animethemes {
+                themes {
                   type sequence
                   group { name }
-                  song { title { romaji } performances { alias artist { name { main } } } }
-                  animethemeentries { spoiler nsfw videos { nodes { link size resolution nc subbed lyrics overlap audio { link size } } } }
+                  song { title { romaji } staff { alias artist { name { main } } } }
+                  entries { spoiler nsfw videos { nodes { link size resolution nc subbed lyrics overlap audio { link size } } } }
                 }
             }
             """;
-    private static final String QUERY = "query ($id: [Int!]) { findAnimeByExternalSite(site: ANILIST, id: $id) " + THEMES + "}";
+    private static final String QUERY = "query ($id: [Int!]) { filterAnimeByExternalSite(site: ANILIST, id: $id) " + THEMES + "}";
 
     private record Response(Data data, List<Object> errors) {
     }
@@ -48,22 +48,22 @@ public class AnimeThemesClient {
     private record ManyResponse(Map<String, List<Anime>> data) {
     }
 
-    private record Data(List<Anime> findAnimeByExternalSite) {
+    private record Data(List<Anime> filterAnimeByExternalSite) {
     }
 
-    private record Anime(List<Theme> animethemes) {
+    private record Anime(List<Theme> themes) {
     }
 
-    private record Theme(String type, Integer sequence, Object group, Song song, List<Entry> animethemeentries) {
+    private record Theme(String type, Integer sequence, Object group, Song song, List<Entry> entries) {
     }
 
-    private record Song(Title title, List<Performance> performances) {
+    private record Song(Title title, List<Staff> staff) {
     }
 
     private record Title(String romaji) {
     }
 
-    private record Performance(String alias, Artist artist) {
+    private record Staff(String alias, Artist artist) {
     }
 
     private record Artist(Name name) {
@@ -99,16 +99,16 @@ public class AnimeThemesClient {
     public Optional<Opening> findFirstOpening(int anilistId, int maxBytes) {
         Response response = webClient.post().bodyValue(Map.of("query", QUERY, "variables", Map.of("id", List.of(anilistId))))
                 .retrieve().bodyToMono(Response.class).block(Duration.ofSeconds(15));
-        if (response == null || response.data() == null || response.data().findAnimeByExternalSite() == null) {
+        if (response == null || response.data() == null || response.data().filterAnimeByExternalSite() == null) {
             throw new IllegalStateException("AnimeThemes no devolvió datos");
         }
-        return firstOpening(response.data().findAnimeByExternalSite(), maxBytes);
+        return firstOpening(response.data().filterAnimeByExternalSite(), maxBytes);
     }
 
     /** Como {@link #findFirstOpening} para varios animes, en una sola consulta. Los que no tienen no aparecen. */
     public Map<Integer, Opening> findFirstOpenings(List<Integer> anilistIds, int maxBytes) {
         String query = anilistIds.stream().distinct()
-                .map(id -> "a" + id + ": findAnimeByExternalSite(site: ANILIST, id: [" + id + "]) " + THEMES)
+                .map(id -> "a" + id + ": filterAnimeByExternalSite(site: ANILIST, id: [" + id + "]) " + THEMES)
                 .collect(Collectors.joining("\n", "{", "}"));
         ManyResponse response = webClient.post().bodyValue(Map.of("query", query))
                 .retrieve().bodyToMono(ManyResponse.class).block(Duration.ofSeconds(15));
@@ -125,7 +125,7 @@ public class AnimeThemesClient {
 
     private static Optional<Opening> firstOpening(List<Anime> found, int maxBytes) {
         return found.stream()
-                .flatMap(anime -> orEmpty(anime.animethemes()))
+                .flatMap(anime -> orEmpty(anime.themes()))
                 .filter(t -> "OP".equals(t.type()) && t.group() == null)
                 .filter(t -> t.song() != null && t.song().title() != null && t.song().title().romaji() != null)
                 .sorted(Comparator.comparing(Theme::sequence, Comparator.nullsFirst(Comparator.naturalOrder())))
@@ -146,7 +146,7 @@ public class AnimeThemesClient {
     }
 
     private static Stream<Video> cleanVideos(Theme theme) {
-        return orEmpty(theme.animethemeentries())
+        return orEmpty(theme.entries())
                 .filter(e -> !e.spoiler() && !e.nsfw() && e.videos() != null)
                 .flatMap(e -> orEmpty(e.videos().nodes()))
                 .filter(v -> "NONE".equals(v.overlap()));
@@ -154,7 +154,7 @@ public class AnimeThemesClient {
 
     /** {@code null} si no se sabe quién la canta. */
     private static String artist(Song song) {
-        String names = orEmpty(song.performances())
+        String names = orEmpty(song.staff())
                 .map(p -> p.alias() != null ? p.alias() : p.artist() == null || p.artist().name() == null ? null : p.artist().name().main())
                 .filter(Objects::nonNull).distinct().limit(MAX_ARTISTS).collect(Collectors.joining(", "));
         return names.isEmpty() ? null : names;

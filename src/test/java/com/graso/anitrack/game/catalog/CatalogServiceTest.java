@@ -53,7 +53,7 @@ class CatalogServiceTest {
     }
 
     @Test
-    void scenesLeaveOutTheBestKnownFranchises() {
+    void gamesExceptAnidleLeaveOutTheBestKnownFranchises() {
         when(repository.findAllByOrderByPopularityRankAsc()).thenReturn(List.of(
                 GameFixtures.anime(1, 50).franchiseId(1).build(),
                 GameFixtures.anime(2, 51).build(),
@@ -69,7 +69,12 @@ class CatalogServiceTest {
         assertThat(service.byDifficulty(GameType.SCENE, Difficulty.EASY)).extracting(CatalogAnime::getAnilistId).containsExactly(2, 3, 8);
         assertThat(service.byDifficulty(GameType.SCENE, Difficulty.MEDIUM)).extracting(CatalogAnime::getAnilistId).containsExactly(4, 6);
         assertThat(service.byDifficulty(GameType.SCENE, Difficulty.HARD)).extracting(CatalogAnime::getAnilistId).containsExactly(7, 9);
-        assertThat(service.byDifficulty(GameType.OPENING, Difficulty.HARD)).extracting(CatalogAnime::getAnilistId).containsExactly(4, 5, 6);
+        for (GameType type : List.of(GameType.OPENING, GameType.CHARACTERS)) {
+            for (Difficulty difficulty : Difficulty.values()) {
+                assertThat(service.byDifficulty(type, difficulty)).isEqualTo(service.byDifficulty(GameType.SCENE, difficulty));
+            }
+        }
+        assertThat(service.byDifficulty(GameType.ANIDLE, Difficulty.HARD)).extracting(CatalogAnime::getAnilistId).containsExactly(4, 5, 6);
     }
 
     @Test

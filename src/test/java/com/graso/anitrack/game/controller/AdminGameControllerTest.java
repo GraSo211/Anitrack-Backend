@@ -132,14 +132,14 @@ class AdminGameControllerTest extends GameIntegrationTest {
 
     @Test
     void stockIsTheScarcestDifficulty() throws Exception {
-        // Escena usa por día 1 fácil, 2 medias y 2 difíciles
+        // Escena usa por día 2 medias y 3 difíciles
         catalogRepository.deleteAll();
         catalogRepository.saveAll(IntStream.rangeClosed(10, 60).mapToObj(i -> GameFixtures.anime(i, i * 10).build()).toList());
         catalogService.invalidate();
         catalogRepository.findAll().forEach(a -> materialRepository.save(new GameMaterial(GameType.SCENE, a.getAnilistId(), MaterialStatus.APPROVED, "{}")));
         var byDifficulty = catalogRepository.findAll().stream().collect(java.util.stream.Collectors.groupingBy(
-                a -> Difficulty.ofScene(a.getPopularityRank()), java.util.stream.Collectors.counting()));
-        long expected = Math.min(Math.min(byDifficulty.get(Difficulty.EASY), byDifficulty.get(Difficulty.MEDIUM) / 2), byDifficulty.get(Difficulty.HARD) / 2);
+                a -> Difficulty.ofFranchise(a.getPopularityRank()), java.util.stream.Collectors.counting()));
+        long expected = Math.min(byDifficulty.get(Difficulty.MEDIUM) / 2, byDifficulty.get(Difficulty.HARD) / 3);
         assertThat(expected).isPositive();
 
         mvc.perform(as("admin", get(API + "/stock"))).andExpect(status().isOk())

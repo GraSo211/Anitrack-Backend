@@ -31,9 +31,9 @@ class OpeningMaterialProviderTest {
 
     private static String theme(String type, int sequence, String group, String song, String entries) {
         return """
-                {"type":"%s","sequence":%d,"group":%s,"song":{"title":{"romaji":%s},"performances":[
+                {"type":"%s","sequence":%d,"group":%s,"song":{"title":{"romaji":%s},"staff":[
                   {"alias":null,"artist":{"name":{"main":"Linked Horizon"}}},{"alias":"Alias","artist":{"name":{"main":"Otro"}}}]},
-                 "animethemeentries":[%s]}""".formatted(type, sequence, group, song, entries);
+                 "entries":[%s]}""".formatted(type, sequence, group, song, entries);
     }
 
     private static String entry(boolean spoiler, String overlap, String file, int size) {
@@ -51,7 +51,7 @@ class OpeningMaterialProviderTest {
     }
 
     private Optional<String> themes(String... themes) {
-        return find(HttpStatus.OK, "{\"data\":{\"findAnimeByExternalSite\":[{\"animethemes\":[" + String.join(",", themes) + "]}]}}");
+        return find(HttpStatus.OK, "{\"data\":{\"filterAnimeByExternalSite\":[{\"themes\":[" + String.join(",", themes) + "]}]}}");
     }
 
     @Test
@@ -133,7 +133,7 @@ class OpeningMaterialProviderTest {
                 theme("OP", 2, null, "\"B\"", entry(false, "NONE", "x", 9_000_000)),
                 theme("OP", 3, null, "null", entry(false, "NONE", "x", 1)))).isEmpty();
         assertThat(themes()).isEmpty();
-        assertThat(find(HttpStatus.OK, "{\"data\":{\"findAnimeByExternalSite\":[]}}")).isEmpty();
+        assertThat(find(HttpStatus.OK, "{\"data\":{\"filterAnimeByExternalSite\":[]}}")).isEmpty();
         verify(media, never()).registerClip(any(), anyInt());
     }
 
